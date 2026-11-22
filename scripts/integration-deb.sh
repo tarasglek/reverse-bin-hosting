@@ -118,6 +118,20 @@ tail -1 "$APPS/logs/caddy-logs/access.log" | grep -q '"client_ip":"203.0.113.7"'
 # A label outside [a-z0-9-] is not served, though its app directory exists.
 ! curl -fsS --unix-socket "$SOCK" -H 'Host: a_b.example.test' -o /dev/null http://localhost/ 2>/dev/null || { echo "error: a_b served" >&2; exit 1; }
 
+# The on-demand TLS ask endpoint allows existing apps and the apex (served by
+# www), refuses anything else, and answers while a client holds a connection.
+ask=/run/reverse-bin/ask-test.sock
+runuser -u reverse-bin -- /usr/lib/reverse-bin/allow-domain.py "$ask" "$APPS" --allowed-suffix .example.test &
+askpid=$!
+for _ in $(seq 50); do [ -S "$ask" ] && break; sleep 0.1; done
+python3 -c 'import socket, sys, time; s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); time.sleep(30)' "$ask" &
+holder=$!
+for check in deno.example.test:200 example.test:200 www.example.test:200 a_b.example.test:403 nosuch.example.test:403 other.test:403; do
+    got=$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 --unix-socket "$ask" "http://localhost/allow-domain?domain=${check%:*}")
+    [ "$got" = "${check#*:}" ] || { echo "error: ask for ${check%:*} answered $got, want ${check#*:}" >&2; exit 1; }
+done
+kill "$askpid" "$holder"
+
 # The dashboard's WebSocket upgrades through both Caddies to GoAccess.
 upgrade=$(curl --silent --include --http1.1 --max-time 5 --user admin:integration-password \
     --header "Host: logs.example.test" --header 'Connection: Upgrade' --header 'Upgrade: websocket' \
