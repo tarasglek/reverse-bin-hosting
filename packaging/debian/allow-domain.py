@@ -1,101 +1,56 @@
 #!/usr/bin/env python3
-"""Allow checker for Caddy on-demand TLS over a Unix socket.
+"""Caddy's on-demand TLS ask endpoint, on a unix socket.
 
-Returns:
-- 200 when domain is allowed
-- 403 when domain is denied
-- 404 for unknown paths
+Usage: allow-domain.py SOCKET APP_ROOT --allowed-suffix .SUFFIX
+
+GET /allow-domain?domain=NAME answers 200 when NAME is APP.SUFFIX and
+APP_ROOT/APP is a directory (APP of letters, digits and "-"), or NAME is the
+apex or www.SUFFIX and APP_ROOT/www exists; 403 otherwise. GET /health is 200.
 """
 
-from __future__ import annotations
-
-import argparse
-from http import HTTPStatus
+import os
+import re
+import sys
 from http.server import BaseHTTPRequestHandler
-from pathlib import Path
-from socketserver import UnixStreamServer
+from socketserver import ThreadingMixIn, UnixStreamServer
 from urllib.parse import parse_qs, urlparse
 
-ALLOWED_SUFFIX = ""
-APP_ROOT = Path()
-
-
-def normalize_suffix(value: str) -> str:
-    suffix = value.strip().lower().rstrip(".")
-    if not suffix:
-        raise ValueError("allowed suffix cannot be empty")
-    if not suffix.startswith("."):
-        suffix = f".{suffix}"
-    return suffix
-
-
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run allow-domain checker over Unix socket")
-    parser.add_argument("socket_path", help="Unix socket path to bind")
-    parser.add_argument("app_root", help="Root directory containing app subdirectories")
-    parser.add_argument(
-        "--allowed-suffix",
-        required=True,
-        help="Allowed domain suffix used to validate the domain query",
-    )
-    return parser.parse_args()
+LABEL = re.compile(r"[a-z0-9-]+")
 
 
 class Handler(BaseHTTPRequestHandler):
-    def do_GET(self) -> None:  # noqa: N802
-        parsed = urlparse(self.path)
-        if parsed.path == "/health":
-            self._reply(HTTPStatus.OK, b"ok")
-            return
+    timeout = 5  # an idle or slow client must not hold the endpoint
 
-        if parsed.path != "/allow-domain":
-            self._reply(HTTPStatus.NOT_FOUND)
-            return
+    def do_GET(self):
+        url = urlparse(self.path)
+        if url.path == "/health":
+            return self.reply(200)
+        if url.path != "/allow-domain":
+            return self.reply(404)
+        domain = parse_qs(url.query).get("domain", [""])[0].strip().lower().rstrip(".")
+        app = "www" if domain in (SUFFIX[1:], "www" + SUFFIX) else domain.removesuffix(SUFFIX)
+        ok = domain.endswith(SUFFIX) or app == "www"
+        self.reply(200 if ok and LABEL.fullmatch(app) and os.path.isdir(os.path.join(ROOT, app)) else 403)
 
-        domain = parse_qs(parsed.query).get("domain", [""])[0].strip().lower().rstrip(".")
-
-        if not domain.endswith(ALLOWED_SUFFIX):
-            self._deny()
-            return
-
-        app = domain[: -len(ALLOWED_SUFFIX)]
-        if not app or "." in app or app.startswith("."):
-            self._deny()
-            return
-
-        if (APP_ROOT / app).is_dir():
-            self._reply(HTTPStatus.OK, b"ok")
-            return
-
-        self._deny()
-
-    def _deny(self) -> None:
-        self._reply(HTTPStatus.FORBIDDEN, b"forbidden")
-
-    def _reply(self, status: HTTPStatus, body: bytes = b"") -> None:
+    def reply(self, status):
         self.send_response(status)
+        self.send_header("Content-Length", "0")
         self.end_headers()
-        if body:
-            self.wfile.write(body)
 
-    def log_message(self, *_args) -> None:
-        return
+    def log_message(self, *_):
+        pass
+
+
+class Server(ThreadingMixIn, UnixStreamServer):
+    daemon_threads = True
 
 
 if __name__ == "__main__":
-    args = parse_args()
-    socket_path = Path(args.socket_path).expanduser().resolve()
-    APP_ROOT = Path(args.app_root).expanduser().resolve()
-    ALLOWED_SUFFIX = normalize_suffix(args.allowed_suffix)
-
-    socket_path.parent.mkdir(parents=True, exist_ok=True)
-    if socket_path.exists():
-        socket_path.unlink()
-
-    server = UnixStreamServer(str(socket_path), Handler)
+    if len(sys.argv) != 5 or sys.argv[3] != "--allowed-suffix":
+        sys.exit(__doc__)
+    SOCKET, ROOT, SUFFIX = sys.argv[1], sys.argv[2], "." + sys.argv[4].strip().lower().strip(".")
     try:
-        server.serve_forever()
-    finally:
-        server.server_close()
-        if socket_path.exists():
-            socket_path.unlink()
+        os.unlink(SOCKET)  # a stale socket from a previous run
+    except FileNotFoundError:
+        pass
+    Server(SOCKET, Handler).serve_forever()
