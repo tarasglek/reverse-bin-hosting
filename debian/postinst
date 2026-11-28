@@ -54,8 +54,6 @@ case "$1" in
 			fi
 		'
 
-		setcap 'cap_net_bind_service=+ep' /usr/bin/reverse-bin-caddy
-
 		# sshd runs per-key forced commands through the login shell; nologin cannot.
 		# rb-ssh only accepts command="/usr/lib/reverse-bin/rb-ssh APP" keys.
 		add-shell /usr/lib/reverse-bin/rb-ssh

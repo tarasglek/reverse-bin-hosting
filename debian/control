@@ -9,7 +9,7 @@ Homepage: https://github.com/tarasglek/reverse-bin
 
 Package: reverse-bin
 Architecture: any
-Depends: ${misc:Depends}, ${shlibs:Depends}, adduser, python3, libcap2-bin, util-linux
+Depends: ${misc:Depends}, ${shlibs:Depends}, adduser, python3, util-linux
 Description: On-demand app launcher and reverse proxy for Caddy
  Caddy with the reverse_bin module and reverse-bin-detector: serves each
  app directory under /var/lib/reverse-bin/apps at its own subdomain,

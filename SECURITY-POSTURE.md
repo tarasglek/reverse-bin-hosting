@@ -10,7 +10,7 @@ Goal: protect the host from apps and apps from each other, with single-digit mil
 - [x] Caddyfiles set `admin off`; otherwise an app could reach `127.0.0.1:2019` and load a config that runs unsandboxed commands.
 - [x] HTTP-only mode listens on `/run/reverse-bin/http.sock`, which apps cannot replace (no Landlock write to `/run/reverse-bin`); a TCP port could be shared by an app with `SO_REUSEPORT`. Any local process can connect and set `X-Forwarded-For`. ACME mode issues certificates only for existing app directories and requires Host to match SNI (`strict_sni_host`).
 - [x] A subdomain label must be `[a-z0-9-]` before it names an app directory.
-- [ ] `NoNewPrivileges=yes`, `PrivateTmp=yes`, `ProtectSystem=strict` with `ReadWritePaths=/var/lib/reverse-bin /run/reverse-bin`.
+- [x] `NoNewPrivileges=yes`, `PrivateTmp=yes`, `ProtectSystem=strict` with `ReadWritePaths=/var/lib/reverse-bin /run/reverse-bin`; `CAP_NET_BIND_SERVICE` on the unit, not the binary.
 - [x] postinst never writes as root where the service user can plant a symlink: `/var/lib/reverse-bin` and `keys/` are root's, everything below them is written as the service user.
 - [x] Every bundled binary and source archive is pinned by sha256; the CI job that builds has no secrets, and signing runs in a separate job.
 
