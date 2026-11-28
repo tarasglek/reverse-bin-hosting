@@ -42,7 +42,6 @@ unzip -qo "$f" deno -d "$B"
 get "$gh/getsops/sops/releases/download/$SOPS_VERSION/sops-$SOPS_VERSION.linux.$A" "$(pin SOPS)"
 cp "$f" "$B/sops"
 get "$gh/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-$A.tar.gz" "$(pin AGE)"
-tar -xzf "$f" -O age/age > "$B/age"
 tar -xzf "$f" -O age/age-keygen > "$B/age-keygen"
 if [ -n "${DETECTOR_SRC:-}" ]; then
 	(cd "$DETECTOR_SRC" && CGO_ENABLED=0 go build -ldflags "-X main.version=${REVERSE_BIN_DETECTOR_VERSION#v}" -o "$B/reverse-bin-detector" .)
@@ -61,4 +60,4 @@ if [ ! -x "$CACHE/goaccess-$GOACCESS_SHA256-$A" ]; then
 	cp "$TMP/goaccess" "$CACHE/goaccess-$GOACCESS_SHA256-$A"
 fi
 cp "$CACHE/goaccess-$GOACCESS_SHA256-$A" "$B/goaccess"
-chmod 0755 "$B"/uv "$B"/landrun "$B"/deno "$B"/sops "$B"/age "$B"/age-keygen "$B"/reverse-bin-detector "$B"/goaccess
+chmod 0755 "$B"/uv "$B"/landrun "$B"/deno "$B"/sops "$B"/age-keygen "$B"/reverse-bin-detector "$B"/goaccess

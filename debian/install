@@ -4,7 +4,6 @@ build/landrun usr/lib/reverse-bin/
 build/reverse-bin-detector usr/lib/reverse-bin/
 build/deno usr/lib/reverse-bin/
 build/sops usr/lib/reverse-bin/
-build/age usr/lib/reverse-bin/
 build/age-keygen usr/lib/reverse-bin/
 build/goaccess usr/lib/reverse-bin/
 packaging/debian/allow-domain.py usr/lib/reverse-bin/

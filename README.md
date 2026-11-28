@@ -69,7 +69,7 @@ make deb     # ../reverse-bin_VERSION_amd64.deb
 sudo ./scripts/integration-deb.sh ../reverse-bin_*.deb   # throwaway host only: installs it
 ```
 
-`packaging/runtime-versions.env` pins Caddy, xcaddy, the plugin, the detector and the bundled runtimes (uv, landrun, deno, sops, age, goaccess), each download by sha256, checked on every build. `make deps-check` rewrites versions and hashes to the latest releases and fails if that changed a file. A validation build from local checkouts:
+`packaging/runtime-versions.env` pins Caddy, xcaddy, the plugin, the detector and the bundled runtimes (uv, landrun, deno, sops, age-keygen, goaccess), each download by sha256, checked on every build. `make deps-check` rewrites versions and hashes to the latest releases and fails if that changed a file. A validation build from local checkouts:
 
 ```sh
 PLUGIN_SRC=../caddy-reverse-bin DETECTOR_SRC=../reverse-bin-detector make deb
