@@ -7,10 +7,11 @@ include packaging/runtime-versions.env
 %:
 	dh $@
 
+# PLUGIN_SRC=DIR builds the plugin from a local checkout (validation builds).
 override_dh_auto_build:
 	mkdir -p build
 	./scripts/fetch-runtimes.sh
-	xcaddy build --output build/reverse-bin-caddy --with $(CADDY_REVERSE_BIN_PLUGIN)
+	xcaddy build --output build/reverse-bin-caddy --with $(if $(PLUGIN_SRC),github.com/tarasglek/caddy-reverse-bin=$(abspath $(PLUGIN_SRC)),$(CADDY_REVERSE_BIN_PLUGIN))
 
 override_dh_auto_test:
 

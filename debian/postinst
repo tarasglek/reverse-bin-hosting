@@ -32,14 +32,19 @@ case "$1" in
 		chmod 600 /var/lib/reverse-bin/keys/age.key
 		chmod 644 /var/lib/reverse-bin/keys/age.pub
 
+		# The package owns the logs app's Caddyfile and setup.sh, so upgrades
+		# reach them; .env (the dashboard password hash) and README.md are
+		# seeded once.
 		if [ -d /usr/share/reverse-bin/logs-app ]; then
-			for file in .env Caddyfile setup.sh README.md; do
+			for file in Caddyfile setup.sh; do
+				install -m 0644 -o reverse-bin -g reverse-bin "/usr/share/reverse-bin/logs-app/$file" "/var/lib/reverse-bin/apps/logs/$file"
+			done
+			for file in .env README.md; do
 				if [ ! -e "/var/lib/reverse-bin/apps/logs/$file" ]; then
 					install -m 0644 -o reverse-bin -g reverse-bin "/usr/share/reverse-bin/logs-app/$file" "/var/lib/reverse-bin/apps/logs/$file"
 				fi
 			done
 			chmod 0755 /var/lib/reverse-bin/apps/logs/setup.sh
-			chown reverse-bin:reverse-bin /var/lib/reverse-bin/apps/logs/setup.sh
 		fi
 
 		if [ -f /usr/share/reverse-bin/skills/reverse-bin-web-apps/SKILL.md ]; then

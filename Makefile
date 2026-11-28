@@ -8,29 +8,40 @@ include packaging/runtime-versions.env
 # Fixers rewrite the same files; never run targets in parallel.
 .NOTPARALLEL:
 
-.PHONY: build deb tests deps-check deps-latest vulncheck release-notes apt-repo sync-sops-recipients clean distclean clean-runtime-cache fetch-runtimes fetch-test-runtimes check-runtime-versions update-runtime-versions smoke-logs-app
+.PHONY: build tests check-runtime-versions deb deps-check deps-latest vulncheck release-notes apt-repo sync-sops-recipients fetch-runtimes update-runtime-versions clean
 
+# PLUGIN_SRC=DIR builds the plugin from a local checkout, as debian/rules does.
 build:
 	mkdir -p build
-	xcaddy build --output $(CADDY_BIN) --with $(CADDY_REVERSE_BIN_PLUGIN)
-	$(CADDY_BIN) list-modules | grep http.handlers.reverse-bin
-	$(CADDY_BIN) version
+	xcaddy build --output $(CADDY_BIN) --with $(if $(PLUGIN_SRC),github.com/tarasglek/caddy-reverse-bin=$(abspath $(PLUGIN_SRC)),$(CADDY_REVERSE_BIN_PLUGIN))
+	$(CADDY_BIN) list-modules | grep -x http.reverse_proxy.upstreams.reverse-bin
+
+# Static checks: shell scripts, and the packaged Caddyfiles provisioned by
+# the built Caddy (the access log redirected to a writable path).
+tests: build
+	# SC1007: CDPATH= cd is intended; SC1090/1091: sourced files are generated or relative.
+	shellcheck -S warning -e SC1007,SC1090,SC1091 scripts/*.sh debian/postinst debian/postrm packaging/debian/logs-app/setup.sh
+	rm -rf build/config && cp -r packaging/debian build/config
+	sed -i 's|/var/lib/reverse-bin/apps/logs/caddy-logs|$(CURDIR)/build|' build/config/apps.caddy
+	for f in Caddyfile.acme Caddyfile.http-only logs-app/Caddyfile; do \
+		DOMAIN_SUFFIX=example.com OPS_EMAIL=a@example.com REVERSE_BIN_PORT=1 REVERSE_BIN_HOST=127.0.0.1 \
+		LOGS_BASIC_AUTH_HASH='$$2a$$14$$aKXDMgh.YAD2GQl1xl9vy.qFY3zqGqqQqfU.DUHW9tfF8q/5ZDaeK' \
+		$(CADDY_BIN) validate --adapter caddyfile --config build/config/$$f || exit 1; \
+	done
 
 deb: fetch-runtimes
 	dpkg-buildpackage -us -uc -b
 
 # deps-latest rewrites files; deps-check fails when it did. Run it locally
-# and commit the result. vulncheck needs the built package, so CI runs it
-# after make deb.
+# and commit the result.
 deps-latest: update-runtime-versions
-	go get toolchain@latest && go mod tidy
 	$(PINACT) run -u
 
 deps-check: deps-latest
 	@if [ -n "$$(git status --porcelain)" ]; then git status --short; git diff; \
 	echo "error: fixers changed files; commit them" >&2; exit 1; fi
 
-# Run after make deb. Scans the Go binaries we build.
+# Run after make deb. Scans the Go binary we build.
 vulncheck:
 	./scripts/vulncheck-binaries.sh reverse-bin-caddy
 
@@ -52,32 +63,12 @@ sync-sops-recipients:
 fetch-runtimes:
 	./scripts/fetch-runtimes.sh
 
-fetch-test-runtimes:
-	./scripts/fetch-test-runtimes.sh
-
-smoke-logs-app: fetch-runtimes fetch-test-runtimes
-	./scripts/smoke-logs-app.sh
-
-check-runtime-versions:
-	./scripts/check-runtime-versions.sh
-
 update-runtime-versions:
 	./scripts/update-runtime-versions.sh
 
-tests:
-	packages=$$(go list ./... 2>/dev/null); \
-	if [ -n "$$packages" ]; then \
-		go test $$packages; \
-	else \
-		echo "no Go packages to test"; \
-	fi
-	./scripts/check-caddy-listeners.sh
+check-runtime-versions:
+	./scripts/update-runtime-versions.sh --check build
 
 clean:
 	rm -rf build site debian/.debhelper debian/reverse-bin debian/debhelper-build-stamp debian/files
 	rm -f debian/*.debhelper debian/*.debhelper.log debian/*.substvars
-
-distclean: clean
-
-clean-runtime-cache:
-	rm -rf $(RUNTIME_CACHE_DIR)

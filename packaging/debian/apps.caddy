@@ -1,0 +1,38 @@
+# Imported by Caddyfile.acme and Caddyfile.http-only.
+
+# app NAME PUBLIC_HOST: serve /var/lib/reverse-bin/apps/NAME, started on
+# demand. Host labels are lower-cased by Caddy and cannot hold "/" or ".",
+# so every spelling of a host names the same app directory.
+(app) {
+	reverse_proxy {
+		dynamic reverse-bin {
+			dynamic_proxy_detector /usr/lib/reverse-bin/reverse-bin-detector --public-host={args[1]} /var/lib/reverse-bin/apps/{args[0]}
+			idle_timeout_ms {$REVERSE_BIN_IDLE_TIMEOUT_MS:300000}
+			health_timeout_ms {$REVERSE_BIN_HEALTH_TIMEOUT_MS:15000}
+		}
+		lb_retries 1
+	}
+}
+
+(apps) {
+	log {
+		output file /var/lib/reverse-bin/apps/logs/caddy-logs/access.log {
+			roll_size 100MiB
+			roll_keep 14
+			roll_keep_for 336h
+		}
+		format json
+	}
+	# The apex has no subdomain label; the "www" app serves it.
+	@www host {$DOMAIN_SUFFIX} www.{$DOMAIN_SUFFIX}
+	handle @www {
+		import app www {$DOMAIN_SUFFIX}
+	}
+	@sub host *.{$DOMAIN_SUFFIX}
+	handle @sub {
+		import app {http.request.host.labels.2} {http.request.host.labels.2}.{$DOMAIN_SUFFIX}
+	}
+	handle {
+		abort
+	}
+}

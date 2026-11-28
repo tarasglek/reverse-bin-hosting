@@ -7,8 +7,8 @@ build/sops usr/lib/reverse-bin/
 build/age usr/lib/reverse-bin/
 build/age-keygen usr/lib/reverse-bin/
 build/goaccess usr/lib/reverse-bin/
-examples/reverse-bin-apps-config/allow-domain.py usr/lib/reverse-bin/
-packaging/debian/Caddyfile etc/reverse-bin/
+packaging/debian/allow-domain.py usr/lib/reverse-bin/
+packaging/debian/apps.caddy etc/reverse-bin/
 packaging/debian/Caddyfile.acme etc/reverse-bin/
 packaging/debian/Caddyfile.http-only etc/reverse-bin/
 packaging/debian/reverse-bin etc/default/
@@ -20,7 +20,6 @@ packaging/debian/logs-app/setup.sh usr/share/reverse-bin/logs-app/
 packaging/debian/logs-app/README.md usr/share/reverse-bin/logs-app/
 skills/reverse-bin-web-apps/SKILL.md usr/share/reverse-bin/skills/reverse-bin-web-apps/
 SECURITY-POSTURE.md usr/share/doc/reverse-bin/
-packaging/examples/python3-unix-echo usr/share/doc/reverse-bin/examples/
 packaging/apt/reverse-bin.sources etc/apt/sources.list.d/
 packaging/apt/99reverse-bin-unattended-upgrades etc/apt/apt.conf.d/
 packaging/apt/reverse-bin-archive-keyring.asc usr/share/keyrings/
