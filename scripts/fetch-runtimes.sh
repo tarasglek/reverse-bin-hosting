@@ -20,7 +20,52 @@ trap cleanup EXIT INT TERM
 
 mkdir -p "$BUILD_DIR" "$CACHE_DIR"
 
-. "$ROOT/scripts/fetch.sh"
+# fetch URL OUT downloads URL to OUT unless OUT exists. A GitHub release
+# asset must match the sha256 digest GitHub records for it, so a corrupted
+# or swapped download fails the build. Other URLs (source archives) have no
+# recorded digest.
+fetch() {
+  url=$1
+  out=$2
+  if [ -s "$out" ]; then
+    echo "cache hit $out" >&2
+    return 0
+  fi
+  mkdir -p "$(dirname -- "$out")"
+  tmp="$out.tmp.$$"
+  echo "fetch $url" >&2
+  curl -fsSL "$url" -o "$tmp"
+  case $url in
+    https://github.com/*/releases/download/*)
+      digest=$(release_digest "$url") || { rm -f "$tmp"; return 1; }
+      echo "$digest  $tmp" | sha256sum -c --quiet - || {
+        rm -f "$tmp"
+        echo "error: $url does not match GitHub's sha256 $digest" >&2
+        return 1
+      }
+      ;;
+  esac
+  mv "$tmp" "$out"
+}
+
+# release_digest URL prints the sha256 GitHub records for a release asset URL.
+release_digest() {
+  path=${1#https://github.com/}
+  repo=${path%%/releases/download/*}
+  rest=${path#*/releases/download/}
+  curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} \
+    "https://api.github.com/repos/$repo/releases/tags/${rest%/*}" |
+    python3 -c '
+import json, sys
+name = sys.argv[1]
+for asset in json.load(sys.stdin)["assets"]:
+    if asset["name"] == name and (asset.get("digest") or "").startswith("sha256:"):
+        print(asset["digest"][len("sha256:"):])
+        sys.exit(0)
+sys.exit(f"error: no sha256 digest for release asset {name}")
+' "${rest##*/}"
+}
+
 
 install_cached() {
   src=$1
@@ -51,10 +96,14 @@ if [ ! -x "$LANDRUN_BIN" ]; then
 fi
 install_cached "$LANDRUN_BIN" landrun
 
-# reverse-bin-detector: install the published release binary.
+# reverse-bin-detector: the published release binary, or with
+# DETECTOR_SRC=DIR a build of a local checkout (validation builds).
 DETECTOR_KEY="reverse-bin-detector/${REVERSE_BIN_DETECTOR_VERSION}/${OS}-${GOARCH}"
 DETECTOR_BIN="$CACHE_DIR/$DETECTOR_KEY/reverse-bin-detector"
-if [ ! -x "$DETECTOR_BIN" ]; then
+if [ -n "${DETECTOR_SRC:-}" ]; then
+  DETECTOR_BIN="$TMP_DIR/reverse-bin-detector"
+  (cd "$DETECTOR_SRC" && CGO_ENABLED=0 go build -ldflags "-X main.version=${REVERSE_BIN_DETECTOR_VERSION#v}" -o "$DETECTOR_BIN" .)
+elif [ ! -x "$DETECTOR_BIN" ]; then
   DETECTOR_ASSET="reverse-bin-detector_${OS}_${GOARCH}"
   DETECTOR_DIR="$CACHE_DIR/$DETECTOR_KEY"
   mkdir -p "$DETECTOR_DIR"
@@ -122,4 +171,4 @@ if [ ! -x "$GOACCESS_BIN" ]; then
 fi
 install_cached "$GOACCESS_BIN" goaccess
 
-"$ROOT/scripts/check-runtime-versions.sh" "$BUILD_DIR"
+"$ROOT/scripts/update-runtime-versions.sh" --check "$BUILD_DIR"

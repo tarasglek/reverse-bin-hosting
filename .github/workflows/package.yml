@@ -34,7 +34,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential debhelper unzip curl python3-dotenv apt-utils jq
+          sudo apt-get install -y build-essential debhelper unzip curl apt-utils jq shellcheck
           go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
           echo "$HOME/go/bin" >> "$GITHUB_PATH"
 
@@ -51,10 +51,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: make deps-check
 
-      - name: Build Caddy binary
-        run: make build
-
-      - name: Run tests
+      - name: Build Caddy and check scripts and Caddyfiles
         run: make tests
 
       # fetch checks runtime downloads against GitHub's API on a cache miss.

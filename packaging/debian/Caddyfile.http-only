@@ -1,49 +1,17 @@
+# Behind a TLS-terminating proxy such as Cloudflare Tunnel.
 {
 	# Sandboxed apps share the host loopback; never expose the admin API to them.
 	admin off
-	# HTTP-only mode is intended for Cloudflare/local proxy frontends.
-	# Trust the local proxy's forwarded headers so JSON access logs record
-	# the real visitor in request.client_ip for GoAccess.
+	# Trust the local proxy's forwarded headers, so access logs record the
+	# visitor in request.client_ip.
 	servers {
 		trusted_proxies static private_ranges 127.0.0.1/32 ::1
 	}
 }
 
+import apps.caddy
+
 http://:{$REVERSE_BIN_HTTP_PORT:7777} {
 	bind 127.0.0.1
-	log {
-		output file /var/lib/reverse-bin/apps/logs/caddy-logs/access.log {
-			roll_size 100MiB
-			roll_keep 14
-			roll_keep_for 336h
-		}
-		format json
-	}
-
-	# Map request host to the app directory and canonical public host consumed by reverse-bin-detector.
-	# The apex domain has no subdomain label, so serve it from the conventional "www" app.
-	# Single-label subdomains map to apps with the same name: post.coolness.fyi -> apps/post.
-	# reverse-bin keys backend processes on the expanded detector args, so aliases of one app
-	# (apex and www) must map to the same host or each alias starts its own backend.
-	map {host} {reverse_bin_app_dir} {reverse_bin_public_host} {
-		{$DOMAIN_SUFFIX} /var/lib/reverse-bin/apps/www {$DOMAIN_SUFFIX}
-		www.{$DOMAIN_SUFFIX} /var/lib/reverse-bin/apps/www {$DOMAIN_SUFFIX}
-		default /var/lib/reverse-bin/apps/{http.request.host.labels.2} {http.request.host.labels.2}.{$DOMAIN_SUFFIX}
-	}
-
-	@app host {$DOMAIN_SUFFIX} *.{$DOMAIN_SUFFIX}
-	handle @app {
-		reverse-bin * {
-			dynamic_proxy_detector "/usr/lib/reverse-bin/reverse-bin-detector" "--public-host={reverse_bin_public_host}" "{reverse_bin_app_dir}"
-			health_check HEAD /
-			idle_timeout_ms {$REVERSE_BIN_IDLE_TIMEOUT_MS:300000}
-			health_timeout_ms {$REVERSE_BIN_HEALTH_TIMEOUT_MS:15000}
-			termination_grace_ms {$REVERSE_BIN_TERMINATION_GRACE_MS:5000}
-			termination_kill_wait_ms {$REVERSE_BIN_TERMINATION_KILL_WAIT_MS:1000}
-		}
-	}
-
-	handle {
-		abort
-	}
+	import apps
 }

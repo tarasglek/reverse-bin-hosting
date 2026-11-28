@@ -14,9 +14,12 @@ http://:{$REVERSE_BIN_PORT} {
 		basic_auth {
 			admin {$LOGS_BASIC_AUTH_HASH}
 		}
-		reverse-bin {
-			exec {$GOACCESS_BIN:/usr/lib/reverse-bin/goaccess} caddy-logs/access.log --log-format=CADDY --real-time-html --unix-socket=data/goaccess.sock --ws-url={$REVERSE_BIN_PUBLIC_HOST}/ws --port={$LOGS_WS_PORT:443} --fifo-in=data/goaccess.fifo.in --fifo-out=data/goaccess.fifo.out -o data/html/index.html
-			reverse_proxy_to unix/data/goaccess.sock
+		reverse_proxy {
+			dynamic reverse-bin {
+				# goaccess does not remove its stale socket.
+				exec /bin/sh -c `rm -f data/goaccess.sock && exec "$0" "$@"` {$GOACCESS_BIN:/usr/lib/reverse-bin/goaccess} caddy-logs/access.log --log-format=CADDY --real-time-html --unix-socket=data/goaccess.sock --ws-url={$REVERSE_BIN_PUBLIC_HOST}/ws --port={$LOGS_WS_PORT:443} --fifo-in=data/goaccess.fifo.in --fifo-out=data/goaccess.fifo.out -o data/html/index.html
+				reverse_proxy_to unix/data/goaccess.sock
+			}
 		}
 	}
 

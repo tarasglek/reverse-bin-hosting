@@ -1,1 +1,2 @@
 rm_conffile /etc/apt/apt.conf.d/52reverse-bin-unattended-upgrades 0.0.15-1~
+rm_conffile /etc/reverse-bin/Caddyfile 0.4.0~

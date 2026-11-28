@@ -1,3 +1,13 @@
+reverse-bin (0.4.0-1) UNRELEASED; urgency=medium
+
+  * reverse-bin v0.4.0 as a reverse_proxy upstream source and
+    reverse-bin-detector v0.4.0.
+  * The python app kind (main.py) is gone: set REVERSE_BIN_COMMAND.
+  * Caddyfiles share apps.caddy; host spelling no longer splits an app in two.
+  * The logs app's Caddyfile and setup.sh are refreshed on every upgrade.
+
+ -- Taras Glek <taras@glek.net>  Sun, 22 Nov 2026 12:00:00 +0200
+
 reverse-bin (0.0.15-1) unstable; urgency=high
 
   * fix(packaging): rename the unattended-upgrades drop-in to 99reverse-bin-unattended-upgrades so local files that #clear Origins-Pattern, such as Debian-security-only setups, no longer drop reverse-bin's origin; the old 52 file is removed on upgrade.
