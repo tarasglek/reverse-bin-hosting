@@ -8,12 +8,12 @@ include packaging/runtime-versions.env
 # Fixers rewrite the same files; never run targets in parallel.
 .NOTPARALLEL:
 
-.PHONY: build tests check-runtime-versions deb deps-check deps-latest vulncheck release-notes apt-repo sync-sops-recipients fetch-runtimes update-runtime-versions clean
+.PHONY: build tests deb deps-check deps-latest vulncheck release-notes apt-repo sync-sops-recipients fetch-runtimes update-runtime-versions clean
 
 # PLUGIN_SRC=DIR builds the plugin from a local checkout, as debian/rules does.
 build:
 	mkdir -p build
-	xcaddy build --output $(CADDY_BIN) --with $(if $(PLUGIN_SRC),github.com/tarasglek/caddy-reverse-bin=$(abspath $(PLUGIN_SRC)),$(CADDY_REVERSE_BIN_PLUGIN))
+	go run github.com/caddyserver/xcaddy/cmd/xcaddy@$(XCADDY_VERSION) build $(CADDY_VERSION) --output $(CADDY_BIN) --with $(if $(PLUGIN_SRC),github.com/tarasglek/caddy-reverse-bin=$(abspath $(PLUGIN_SRC)),$(CADDY_REVERSE_BIN_PLUGIN))
 	$(CADDY_BIN) list-modules | grep -x http.reverse_proxy.upstreams.reverse-bin
 
 # Static checks: shell scripts, and the packaged Caddyfiles provisioned by
@@ -65,9 +65,6 @@ fetch-runtimes:
 
 update-runtime-versions:
 	./scripts/update-runtime-versions.sh
-
-check-runtime-versions:
-	./scripts/update-runtime-versions.sh --check build
 
 clean:
 	rm -rf build site debian/.debhelper debian/reverse-bin debian/debhelper-build-stamp debian/files

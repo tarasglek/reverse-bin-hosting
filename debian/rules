@@ -11,7 +11,7 @@ include packaging/runtime-versions.env
 override_dh_auto_build:
 	mkdir -p build
 	./scripts/fetch-runtimes.sh
-	xcaddy build --output build/reverse-bin-caddy --with $(if $(PLUGIN_SRC),github.com/tarasglek/caddy-reverse-bin=$(abspath $(PLUGIN_SRC)),$(CADDY_REVERSE_BIN_PLUGIN))
+	go run github.com/caddyserver/xcaddy/cmd/xcaddy@$(XCADDY_VERSION) build $(CADDY_VERSION) --output build/reverse-bin-caddy --with $(if $(PLUGIN_SRC),github.com/tarasglek/caddy-reverse-bin=$(abspath $(PLUGIN_SRC)),$(CADDY_REVERSE_BIN_PLUGIN))
 
 override_dh_auto_test:
 
