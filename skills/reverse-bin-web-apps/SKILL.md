@@ -24,7 +24,7 @@ Defaults that work best: a Deno app with an `export default { fetch }` entry poi
 - The app is served as `https://$REVERSE_BIN_PUBLIC_HOST`. Use that for CSRF origins, OAuth redirects and absolute links, never a hard-coded domain; `${REVERSE_BIN_PUBLIC_HOST%%:*}` where a bare host name is needed.
 - Source is read-only to the running app. `data/` is writable and is `$HOME`; `TMPDIR=data`. Keep databases, caches, toolchains, virtualenvs and sockets there. A tool that ignores `HOME` needs its own variable in `.env`.
 - Static apps get no network and no writable `data/`.
-- Sandbox rules an app may hit: `REVERSE_BIN_HOST` must be loopback or `0.0.0.0`; `LD_*`, `GCONV_PATH` and `GLIBC_TUNABLES` are refused in `.env` (set them in the launch command).
+- Sandbox rules an app may hit: it binds only `$REVERSE_BIN_PORT` (a dev server's second port, HMR or inspector, fails with `EACCES` unless listed in `REVERSE_BIN_BIND_TCP`; `0` there allows ephemeral ports, as dev workers use; a `SOCKET_PATH` app binds no TCP port); from Linux 7.1 it connects only to unix sockets under its own directory; `REVERSE_BIN_HOST` must be loopback or `0.0.0.0`; `LD_*`, `GCONV_PATH` and `GLIBC_TUNABLES` are refused in `.env` (set them in the launch command). Prefer `SOCKET_PATH` when the server supports it.
 
 ## Configuration: `.env` or `secrets.enc.json`
 
@@ -39,6 +39,7 @@ Every key reaches the app. These configure reverse-bin; any other `REVERSE_BIN_*
 | `REVERSE_BIN_HEALTH_METHOD` | Its method | `HEAD` |
 | `REVERSE_BIN_HEALTH_STATUS` | Required status, `200` or `2xx` | any |
 | `REVERSE_BIN_PUBLIC_HOST` | Override the public host | `NAME.DOMAIN_SUFFIX` |
+| `REVERSE_BIN_BIND_TCP` | More TCP ports or ranges the app may bind, e.g. `9229,32000-32768` | — |
 
 Secrets: encrypt the dotenv file to the server key (seeded in `APP_ROOT/.sops.yaml`) plus your own, then delete the plaintext; an app has `.env` or `secrets.enc.json`, never both.
 

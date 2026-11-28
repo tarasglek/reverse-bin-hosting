@@ -1,106 +1,60 @@
-#!/usr/bin/env sh
+#!/bin/sh
+# Pins every bundled runtime to its newest release, with the sha256 of each
+# download (both architectures), in packaging/runtime-versions.env. A bump is
+# then a reviewable diff of versions and hashes. Our own plugin and detector
+# only move forward: they are released together with this package.
 set -eu
-
-# Usage: update-runtime-versions.sh            pin every runtime to its latest release
-#        update-runtime-versions.sh --check DIR  fail unless DIR's binaries match the pins
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-OUT="$ROOT/packaging/runtime-versions.env"
+OUT=$ROOT/packaging/runtime-versions.env
+. "$OUT"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT INT TERM
 
-if [ "${1:-}" = --check ]; then
-  . "$OUT"
-  BIN_DIR=$2
-  fail=0
+api() { curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} "https://api.github.com/repos/$1"; }
+latest() { api "$1/releases/latest" | jq -er .tag_name; }
+# newest OLD CANDIDATE: the higher version of the two
+newest() { printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1; }
+# sha URL: sha256 of a download, or nothing if it does not exist (yet)
+sha() { curl -fsSL "$1" -o "$TMP/f" 2>/dev/null && sha256sum "$TMP/f" | cut -d' ' -f1 || true; }
 
-  need_file() {
-    name=$1
-    if [ ! -x "$BIN_DIR/$name" ]; then
-      echo "missing executable: $BIN_DIR/$name" >&2
-      fail=1
-      return 1
-    fi
-  }
+caddy=$(latest caddyserver/caddy)
+xcaddy=$(latest caddyserver/xcaddy)
+plugin=$(newest "${CADDY_REVERSE_BIN_PLUGIN#*@}" "$(latest tarasglek/caddy-reverse-bin)")
+detector=$(newest "$REVERSE_BIN_DETECTOR_VERSION" "$(latest tarasglek/reverse-bin-detector)")
+uv=$(latest astral-sh/uv)
+landrun=$(latest zouuup/landrun)
+deno=$(latest denoland/deno)
+sops=$(latest getsops/sops)
+age=$(latest FiloSottile/age)
+goaccess=$(api allinurl/goaccess/tags | jq -er '.[0].name')
 
-  check_eq() {
-    name=$1
-    got=$2
-    want=$3
-    if [ "$got" != "$want" ]; then
-      echo "$name version mismatch: got $got, want $want" >&2
-      fail=1
-    fi
-  }
-
-  for name in uv landrun reverse-bin-detector deno sops age age-keygen goaccess; do
-    need_file "$name" || true
-  done
-
-  if [ "$fail" -eq 0 ]; then
-    uv_ver=$("$BIN_DIR/uv" --version | awk '{print $2}')
-    landrun_ver="v$("$BIN_DIR/landrun" --version | awk '{print $3}')"
-    detector_ver="v$("$BIN_DIR/reverse-bin-detector" --version | awk '{print $1}')"
-    deno_ver=$("$BIN_DIR/deno" --version | awk 'NR==1 {print $2}')
-    sops_ver=$("$BIN_DIR/sops" --version 2>/dev/null | awk 'NR==1 {print $2}')
-    age_ver=$("$BIN_DIR/age" --version | awk '{print $1}')
-    age_keygen_ver=$("$BIN_DIR/age-keygen" --version | awk '{print $1}')
-    goaccess_ver="v$("$BIN_DIR/goaccess" --version | awk 'NR==1 {gsub(/\.$/, "", $3); print $3}')"
-
-    check_eq uv "$uv_ver" "${UV_VERSION#v}"
-    check_eq landrun "$landrun_ver" "$LANDRUN_VERSION"
-    check_eq reverse-bin-detector "$detector_ver" "$REVERSE_BIN_DETECTOR_VERSION"
-    check_eq deno "v$deno_ver" "$DENO_VERSION"
-    check_eq sops "v$sops_ver" "$SOPS_VERSION"
-    check_eq age "$age_ver" "$AGE_VERSION"
-    check_eq age-keygen "$age_keygen_ver" "$AGE_VERSION"
-    check_eq goaccess "$goaccess_ver" "$GOACCESS_VERSION"
-  fi
-
-  if [ "$fail" -ne 0 ]; then
-    echo "runtime version check failed for $BIN_DIR" >&2
-    exit 1
-  fi
-
-  echo "runtime versions match packaging/runtime-versions.env"
-  exit 0
+{
+	echo "CADDY_VERSION=$caddy"
+	echo "XCADDY_VERSION=$xcaddy"
+	echo "CADDY_REVERSE_BIN_PLUGIN=github.com/tarasglek/caddy-reverse-bin@$plugin"
+	echo "REVERSE_BIN_DETECTOR_VERSION=$detector"
+	echo "UV_VERSION=$uv"
+	echo "LANDRUN_VERSION=$landrun"
+	echo "DENO_VERSION=$deno"
+	echo "SOPS_VERSION=$sops"
+	echo "AGE_VERSION=$age"
+	echo "GOACCESS_VERSION=$goaccess"
+	echo "GOACCESS_SHA256=$(sha "https://github.com/allinurl/goaccess/archive/refs/tags/$goaccess.tar.gz")"
+	for arch in amd64:x86_64 arm64:aarch64; do
+		a=${arch%:*} g=${arch#*:}
+		echo "REVERSE_BIN_DETECTOR_SHA256_$a=$(sha "https://github.com/tarasglek/reverse-bin-detector/releases/download/$detector/reverse-bin-detector_linux_$a")"
+		echo "UV_SHA256_$a=$(sha "https://github.com/astral-sh/uv/releases/download/$uv/uv-$g-unknown-linux-gnu.tar.gz")"
+		echo "LANDRUN_SHA256_$a=$(sha "https://github.com/zouuup/landrun/releases/download/$landrun/landrun-linux-$a")"
+		echo "DENO_SHA256_$a=$(sha "https://github.com/denoland/deno/releases/download/$deno/deno-$g-unknown-linux-gnu.zip")"
+		echo "SOPS_SHA256_$a=$(sha "https://github.com/getsops/sops/releases/download/$sops/sops-$sops.linux.$a")"
+		echo "AGE_SHA256_$a=$(sha "https://github.com/FiloSottile/age/releases/download/$age/age-$age-linux-$a.tar.gz")"
+	done
+} > "$TMP/env"
+# Only our unreleased detector may lack a hash; anything else empty is a
+# failed lookup or a broken URL.
+if grep -E '^[A-Za-z0-9_]+=(github.com/[^@]*@)?$' "$TMP/env" | grep -v '^REVERSE_BIN_DETECTOR_SHA256_' >&2; then
+	echo "error: empty pins above" >&2
+	exit 1
 fi
-
-TMP=$(mktemp "${TMPDIR:-/tmp}/runtime-versions.XXXXXX")
-cleanup() { rm -f "$TMP"; }
-trap cleanup EXIT INT TERM
-
-latest_github_release() {
-  repo=$1
-  curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} "https://api.github.com/repos/$repo/releases/latest" \
-    | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])'
-}
-
-latest_github_tag() {
-  repo=$1
-  curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} "https://api.github.com/repos/$repo/tags" \
-    | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["name"])'
-}
-
-caddy_plugin_version=$(latest_github_release tarasglek/caddy-reverse-bin)
-uv_version=$(latest_github_release astral-sh/uv)
-landrun_version=$(latest_github_release zouuup/landrun)
-detector_version=$(latest_github_release tarasglek/reverse-bin-detector)
-deno_version=$(latest_github_release denoland/deno)
-sops_version=$(latest_github_release getsops/sops)
-age_version=$(latest_github_release FiloSottile/age)
-goaccess_version=$(latest_github_tag allinurl/goaccess)
-
-cat > "$TMP" <<EOF
-CADDY_REVERSE_BIN_PLUGIN=github.com/tarasglek/caddy-reverse-bin@${caddy_plugin_version}
-REVERSE_BIN_DETECTOR_VERSION=${detector_version}
-UV_VERSION=${uv_version#v}
-LANDRUN_VERSION=${landrun_version}
-DENO_VERSION=${deno_version}
-SOPS_VERSION=${sops_version}
-AGE_VERSION=${age_version}
-GOACCESS_VERSION=${goaccess_version}
-EOF
-
-mv "$TMP" "$OUT"
-trap - EXIT INT TERM
-
-echo "updated $OUT"
+mv "$TMP/env" "$OUT"
 cat "$OUT"

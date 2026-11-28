@@ -11,6 +11,7 @@ Goal: protect the host from apps and apps from each other, with single-digit mil
 - [x] HTTP-only mode binds `127.0.0.1` only; ACME mode issues certificates only for existing app directories and requires Host to match SNI (`strict_sni_host`).
 - [ ] `NoNewPrivileges=yes`, `PrivateTmp=yes`, `ProtectSystem=strict` with `ReadWritePaths=/var/lib/reverse-bin /run/reverse-bin`.
 - [x] postinst never writes as root where the service user can plant a symlink: `/var/lib/reverse-bin` and `keys/` are root's, everything below them is written as the service user.
+- [x] Every bundled binary and source archive is pinned by sha256.
 
 ## Per app (detector)
 
@@ -18,7 +19,7 @@ Every app runs as
 
 ```sh
 unshare --map-current-user --pid --fork --mount-proc --ipc --uts --kill-child -- \
-  /usr/lib/reverse-bin/landrun --best-effort <policy> --env NAME... -- /bin/sh -c '"$@"; exit $?' sh <command>
+  /usr/lib/reverse-bin/landrun <policy> --env NAME... -- /bin/sh -c '"$@"; exit $?' sh <command>
 ```
 
 `sh` is the namespace's PID 1, so the app itself receives SIGTERM.
@@ -26,7 +27,7 @@ unshare --map-current-user --pid --fork --mount-proc --ipc --uts --kill-child --
 - [x] Own PID namespace with a private `/proc`: no view of host or sibling processes; `--kill-child` ends every descendant, including ones that leave the process group.
 - [x] Own IPC and UTS namespaces; `--map-current-user` maps to the service UID, not root.
 - [x] Environment values pass by name: secrets never appear in `/proc/*/cmdline`.
-- [x] The detector refuses to plan below Landlock ABI 6 (Linux 6.12), where `landrun --best-effort` would silently run without a sandbox.
+- [x] The detector refuses to plan below Landlock ABI 6 (Linux 6.12). landrun runs strict: an option the kernel cannot enforce is an error, never a weaker sandbox.
 - [x] `unshare` and `landrun` are absolute paths resolved by the detector, never through the app's `PATH`; `LD_*`, `GCONV_PATH` and `GLIBC_TUNABLES` in an app's env are refused (they would act before the sandbox).
 - [x] `REVERSE_BIN_HOST` must be a loopback or wildcard IP.
 
@@ -39,14 +40,17 @@ Landlock policy:
 | `/etc`, `/sys` (not static apps), the resolv.conf target's directory | read |
 | `/dev` | read, write |
 | static apps: `/run/reverse-bin/static-apps/app-<hash>/` | read, write (their socket) |
-| network | unrestricted, except none for static apps |
+| network | outgoing unrestricted, except none for static apps |
+| TCP bind | the app's own port plus `REVERSE_BIN_BIND_TCP`; none for socket and static apps |
+| pathname unix sockets (ABI 9+) | app directory and the resolver's directory only |
 
 - [x] App source is read-only to the running app; only `--as-app-dev` and rb-ssh sessions get it writable.
 - [x] The detector reads `.env`, `secrets.enc.json` and entry points through Go `os.Root`, so a symlink out of the app directory is an error; `SOCKET_PATH` must stay inside it and hold no braces.
 - [x] `/var/lib/reverse-bin/keys` is outside every policy.
 - [ ] Landlock does not mediate metadata syscalls (`chmod`, `chown`, `utimensat`, `stat`): an app can loosen the mode of a file it owns outside its allowlist.
-- [ ] Below ABI 9 (Linux 7.1) apps can connect to any pathname unix socket the service user can open, such as the D-Bus system bus.
-- [ ] Executable apps can bind any port on the shared host network, on any interface (`REVERSE_BIN_HOST=0.0.0.0` in an app's env); separate bind and connect policy would close this.
+- [ ] Below ABI 9 (Linux 7.1) apps can connect to any pathname unix socket the service user can open, such as the D-Bus system bus; landrun warns about this on stderr.
+- [ ] An app binds its own port on any interface (`REVERSE_BIN_HOST=0.0.0.0`).
+- [ ] The bind rule confines the running app, not its owner: `.env` chooses the ports, and dev sessions (`--as-app`, rb-ssh) are unrestricted. An owner can take another app's fixed port or share the ACME ask port.
 
 ## Secrets
 
