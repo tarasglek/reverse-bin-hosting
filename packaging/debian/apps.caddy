@@ -1,8 +1,8 @@
 # Imported by Caddyfile.acme and Caddyfile.http-only.
 
 # app NAME PUBLIC_HOST: serve /var/lib/reverse-bin/apps/NAME, started on
-# demand. Host labels are lower-cased by Caddy and cannot hold "/" or ".",
-# so every spelling of a host names the same app directory.
+# demand. NAME is a host label: lower-cased by Caddy, so every spelling of a
+# host names one app directory, and limited to [a-z0-9-] by @sub below.
 (app) {
 	reverse_proxy {
 		dynamic reverse-bin {
@@ -28,7 +28,12 @@
 	handle @www {
 		import app www {$DOMAIN_SUFFIX}
 	}
-	@sub host *.{$DOMAIN_SUFFIX}
+	# Exactly one label before the suffix, of letters, digits and "-": a label
+	# is client bytes and becomes a path.
+	@sub {
+		host *.{$DOMAIN_SUFFIX}
+		header_regexp Host (?i)^[a-z0-9-]+\.
+	}
 	handle @sub {
 		import app {http.request.host.labels.2} {http.request.host.labels.2}.{$DOMAIN_SUFFIX}
 	}
