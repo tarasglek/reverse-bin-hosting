@@ -33,10 +33,10 @@ Both Caddyfiles import `/etc/reverse-bin/apps.caddy`, which maps hosts to app di
 
 ## Logs dashboard
 
-Caddy writes JSON access logs to `/var/lib/reverse-bin/apps/logs/caddy-logs/access.log`; the `logs` app renders them with GoAccess at `logs.DOMAIN_SUFFIX`. It stays locked until you set a password (user `admin`; random if omitted, stored in `apps/logs/.logs-dashboard-password`):
+Caddy writes JSON access logs to `/var/lib/reverse-bin/apps/logs/caddy-logs/access.log`; the `logs` app renders them with GoAccess at `logs.DOMAIN_SUFFIX`. It stays locked until you set a password (user `admin`; read from stdin, or random; kept in `apps/logs/.logs-dashboard-password`):
 
 ```sh
-sudo -u reverse-bin /var/lib/reverse-bin/apps/logs/setup.sh [PASSWORD]
+sudo -u reverse-bin /var/lib/reverse-bin/apps/logs/setup.sh < password-file
 ```
 
 ## App secrets
