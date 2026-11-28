@@ -24,6 +24,7 @@ Defaults that work best: a Deno app with an `export default { fetch }` entry poi
 - The app is served as `https://$REVERSE_BIN_PUBLIC_HOST`. Use that for CSRF origins, OAuth redirects and absolute links, never a hard-coded domain; `${REVERSE_BIN_PUBLIC_HOST%%:*}` where a bare host name is needed.
 - Source is read-only to the running app. `data/` is writable and is `$HOME`; `TMPDIR=data`. Keep databases, caches, toolchains, virtualenvs and sockets there. A tool that ignores `HOME` needs its own variable in `.env`.
 - Static apps get no network and no writable `data/`.
+- Busy with background work and idle? At idle expiry reverse-bin asks the app `GET /.reverse-bin/idle`; answer `409` to stay up another idle period, anything else to be stopped, so answer 409 only while work is in progress. The public gets 404 for `/.reverse-bin/*` and never reaches the app there.
 - Sandbox rules an app may hit: it binds its own port and any port the kernel picks (`bind` to port 0); other fixed ports, such as an inspector's 9229, fail with `EACCES` unless listed in `REVERSE_BIN_BIND_TCP`; from Linux 7.1 it connects only to unix sockets under its own directory; `REVERSE_BIN_HOST` must be loopback or `0.0.0.0`; the variables glibc distrusts (`LD_*`, `GCONV_PATH`, `GETCONF_DIR`, `GLIBC_TUNABLES`, `LOCPATH`, `MALLOC_TRACE`, `NIS_PATH`, `NLSPATH`) are refused in `.env` (set them in the launch command); `TMPDIR`, `TZDIR`, resolver options and malloc tunables are fine. Prefer `SOCKET_PATH` when the server supports it.
 
 ## Configuration: `.env` or `secrets.enc.json`
