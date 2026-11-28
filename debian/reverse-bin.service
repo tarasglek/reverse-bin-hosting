@@ -10,6 +10,14 @@ Group=reverse-bin
 WorkingDirectory=/var/lib/reverse-bin/home
 RuntimeDirectory=reverse-bin
 ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/reverse-bin /run/reverse-bin
+# Ports 80 and 443 in ACME mode; on the unit, not the binary, so no other
+# user running reverse-bin-caddy gets the capability. The detector and sops
+# inherit it; apps lose it entering their user namespace (unshare).
+AmbientCapabilities=CAP_NET_BIND_SERVICE
 Environment=PATH=/usr/lib/reverse-bin:/usr/bin:/bin
 Environment=SOPS_AGE_KEY_FILE=/var/lib/reverse-bin/keys/age.key
 EnvironmentFile=-/etc/default/reverse-bin
