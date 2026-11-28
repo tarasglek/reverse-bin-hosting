@@ -10,6 +10,7 @@ Goal: protect the host from apps and apps from each other, with single-digit mil
 - [x] Caddyfiles set `admin off`; otherwise an app could reach `127.0.0.1:2019` and load a config that runs unsandboxed commands.
 - [x] HTTP-only mode binds `127.0.0.1` only; ACME mode issues certificates only for existing app directories and requires Host to match SNI (`strict_sni_host`).
 - [ ] `NoNewPrivileges=yes`, `PrivateTmp=yes`, `ProtectSystem=strict` with `ReadWritePaths=/var/lib/reverse-bin /run/reverse-bin`.
+- [x] postinst never writes as root where the service user can plant a symlink: `/var/lib/reverse-bin` and `keys/` are root's, everything below them is written as the service user.
 
 ## Per app (detector)
 
@@ -43,13 +44,13 @@ Landlock policy:
 - [x] App source is read-only to the running app; only `--as-app-dev` and rb-ssh sessions get it writable.
 - [x] The detector reads `.env`, `secrets.enc.json` and entry points through Go `os.Root`, so a symlink out of the app directory is an error; `SOCKET_PATH` must stay inside it and hold no braces.
 - [x] `/var/lib/reverse-bin/keys` is outside every policy.
-- [ ] Landlock does not mediate metadata syscalls (`chmod`, `chown`, `utimensat`, `stat`): an app can loosen the mode of a file it owns outside its allowlist. Host key modes need `ProtectSystem=strict`, not Landlock.
+- [ ] Landlock does not mediate metadata syscalls (`chmod`, `chown`, `utimensat`, `stat`): an app can loosen the mode of a file it owns outside its allowlist.
 - [ ] Below ABI 9 (Linux 7.1) apps can connect to any pathname unix socket the service user can open, such as the D-Bus system bus.
 - [ ] Executable apps can bind any port on the shared host network, on any interface (`REVERSE_BIN_HOST=0.0.0.0` in an app's env); separate bind and connect policy would close this.
 
 ## Secrets
 
-- [x] postinst creates `/var/lib/reverse-bin/keys/age.key` (0600) and `age.pub`, never overwriting the key, and seeds `apps/.sops.yaml` with the recipient.
+- [x] postinst creates `keys/` (`root:reverse-bin 0750`) and `age.key` (`root:reverse-bin 0640`): readable by the service, not writable or chmod-able by it. It never overwrites the key, and seeds `apps/.sops.yaml` with the recipient.
 - [x] sops decrypts `secrets.enc.json` from stdin under landrun: system paths and the key read-only, no network, 5s cap (tenant metadata can name KMS, Vault or cloud metadata endpoints).
 - [x] Apps receive decrypted values only, and `SOPS_AGE_KEY_FILE` only if their own env sets it.
 

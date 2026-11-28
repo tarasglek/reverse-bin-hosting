@@ -3,67 +3,56 @@ set -e
 
 case "$1" in
 	configure)
-		if ! getent group reverse-bin >/dev/null; then
-			addgroup --system reverse-bin
-		fi
-		if ! getent passwd reverse-bin >/dev/null; then
-			adduser --system --ingroup reverse-bin \
-				--home /var/lib/reverse-bin/home --no-create-home \
-				--shell /usr/sbin/nologin reverse-bin
-		fi
+		getent group reverse-bin >/dev/null || addgroup --system reverse-bin
+		getent passwd reverse-bin >/dev/null || adduser --system --ingroup reverse-bin \
+			--home /var/lib/reverse-bin/home --no-create-home --shell /usr/sbin/nologin reverse-bin
 
-		install -d -o reverse-bin -g reverse-bin /var/lib/reverse-bin
-		install -d -o reverse-bin -g reverse-bin /var/lib/reverse-bin/apps
-		install -d -o reverse-bin -g reverse-bin /var/lib/reverse-bin/apps/logs
-		install -d -o reverse-bin -g reverse-bin /var/lib/reverse-bin/apps/logs/caddy-logs
-		install -d -o reverse-bin -g reverse-bin /var/lib/reverse-bin/apps/skills/reverse-bin-web-apps
-		install -d -o reverse-bin -g reverse-bin /var/lib/reverse-bin/home
-		install -d -m 0700 -o reverse-bin -g reverse-bin /var/lib/reverse-bin/home/.ssh
-		install -d -m 0755 -o reverse-bin -g reverse-bin /var/lib/reverse-bin/keys
-
-		if [ ! -f /var/lib/reverse-bin/keys/age.key ]; then
-			/usr/lib/reverse-bin/age-keygen -o /var/lib/reverse-bin/keys/age.key
-			/usr/lib/reverse-bin/age-keygen -y /var/lib/reverse-bin/keys/age.key > /var/lib/reverse-bin/keys/age.pub
-		elif [ ! -f /var/lib/reverse-bin/keys/age.pub ]; then
-			/usr/lib/reverse-bin/age-keygen -y /var/lib/reverse-bin/keys/age.key > /var/lib/reverse-bin/keys/age.pub
+		# Root owns /var/lib/reverse-bin and keys/, so the service user can
+		# neither rename keys/ nor plant anything in it; each check below runs
+		# after its parent became root's. keys/ and age.key end up
+		# root:reverse-bin, readable by the service but not writable by it.
+		d=/var/lib/reverse-bin
+		install -d -o root -g reverse-bin -m 0755 "$d"
+		for sub in apps home; do
+			[ -e "$d/$sub" ] || install -d -o reverse-bin -g reverse-bin "$d/$sub"
+		done
+		[ ! -L "$d/keys" ] || { echo "reverse-bin: $d/keys is a symlink" >&2; exit 1; }
+		install -d -o root -g reverse-bin -m 0750 "$d/keys"
+		k=$d/keys/age.key
+		rm -rf "$k.tmp" "$d/keys/age.pub.tmp"
+		if [ -e "$k" ] || [ -L "$k" ]; then
+			[ -f "$k" ] && [ ! -L "$k" ] || { echo "reverse-bin: $k is not a regular file" >&2; exit 1; }
 		fi
-		chown reverse-bin:reverse-bin /var/lib/reverse-bin/keys/age.key
-		chown reverse-bin:reverse-bin /var/lib/reverse-bin/keys/age.pub
-		chmod 600 /var/lib/reverse-bin/keys/age.key
-		chmod 644 /var/lib/reverse-bin/keys/age.pub
+		[ -s "$k" ] || (umask 027; /usr/lib/reverse-bin/age-keygen > "$k.tmp" 2>/dev/null && mv "$k.tmp" "$k")
+		chown root:reverse-bin "$k"
+		chmod 0640 "$k"
+		/usr/lib/reverse-bin/age-keygen -y "$k" > "$d/keys/age.pub.tmp"
+		mv "$d/keys/age.pub.tmp" "$d/keys/age.pub"
+		# Releases before 0.4.0 left apps/skills root's; hand it over (-h: never
+		# through a symlink) so the service user can replace it below.
+		[ -L "$d/apps/skills" ] || [ ! -d "$d/apps/skills" ] || chown -h reverse-bin:reverse-bin "$d/apps/skills"
 
-		# The package owns the logs app's Caddyfile and setup.sh, so upgrades
-		# reach them; .env (the dashboard password hash) and README.md are
-		# seeded once.
-		if [ -d /usr/share/reverse-bin/logs-app ]; then
-			for file in Caddyfile setup.sh; do
-				install -m 0644 -o reverse-bin -g reverse-bin "/usr/share/reverse-bin/logs-app/$file" "/var/lib/reverse-bin/apps/logs/$file"
-			done
-			for file in .env README.md; do
-				if [ ! -e "/var/lib/reverse-bin/apps/logs/$file" ]; then
-					install -m 0644 -o reverse-bin -g reverse-bin "/usr/share/reverse-bin/logs-app/$file" "/var/lib/reverse-bin/apps/logs/$file"
-				fi
-			done
-			chmod 0755 /var/lib/reverse-bin/apps/logs/setup.sh
-		fi
-
-		if [ -f /usr/share/reverse-bin/skills/reverse-bin-web-apps/SKILL.md ]; then
-			install -m 0644 -o reverse-bin -g reverse-bin /usr/share/reverse-bin/skills/reverse-bin-web-apps/SKILL.md /var/lib/reverse-bin/apps/skills/reverse-bin-web-apps/SKILL.md
-		fi
-
-		if [ ! -f /var/lib/reverse-bin/apps/.sops.yaml ]; then
-			cat > /var/lib/reverse-bin/apps/.sops.yaml <<'EOF'
-# See /usr/share/doc/reverse-bin/README.md.gz section "Encrypted app env files".
-creation_rules:
-  - path_regex: secrets\.enc\.json$
-    key_groups:
-      - age:
-EOF
-			printf '        # reverse-bin server key: /var/lib/reverse-bin/keys/age.pub\n' >> /var/lib/reverse-bin/apps/.sops.yaml
-			sed 's/^/        - /' /var/lib/reverse-bin/keys/age.pub >> /var/lib/reverse-bin/apps/.sops.yaml
-			chown reverse-bin:reverse-bin /var/lib/reverse-bin/apps/.sops.yaml
-			chmod 644 /var/lib/reverse-bin/apps/.sops.yaml
-		fi
+		# Everything below is the service user's, so it is written as that user.
+		runuser -u reverse-bin -- sh -eu -c '
+			cd /var/lib/reverse-bin
+			mkdir -p apps/logs/caddy-logs
+			mkdir -p -m 0700 home/.ssh
+			# The package owns the logs app Caddyfile and setup.sh, so upgrades
+			# reach them; .env (the dashboard password hash) is seeded once.
+			install -m 0644 /usr/share/reverse-bin/logs-app/Caddyfile apps/logs/Caddyfile
+			install -m 0755 /usr/share/reverse-bin/logs-app/setup.sh apps/logs/setup.sh
+			[ -e apps/logs/.env ] || install -m 0644 /usr/share/reverse-bin/logs-app/.env apps/logs/.env
+			# The skill is read from the package, never copied.
+			if [ -d apps/skills ] && [ ! -L apps/skills ]; then
+				rm -f apps/skills/reverse-bin-web-apps/SKILL.md
+				rmdir apps/skills/reverse-bin-web-apps apps/skills 2>/dev/null || true
+			fi
+			[ -e apps/skills ] || ln -s /usr/share/reverse-bin/skills apps/skills
+			if [ ! -e apps/.sops.yaml ]; then
+				printf "creation_rules:\n  - path_regex: secrets\\\\.enc\\\\.json\$\n    key_groups:\n      - age:\n          # reverse-bin server key: /var/lib/reverse-bin/keys/age.pub\n          - %s\n" \
+					"$(cat keys/age.pub)" > apps/.sops.yaml
+			fi
+		'
 
 		setcap 'cap_net_bind_service=+ep' /usr/bin/reverse-bin-caddy
 
