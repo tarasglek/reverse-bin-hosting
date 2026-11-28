@@ -1,12 +1,12 @@
 #!/bin/sh
 # Usage: integration-deb.sh PACKAGE.deb (as root, on a throwaway host)
 # Installs the package and checks one app of each kind, the logs dashboard
-# and its WebSocket, and that every listener is loopback-only.
+# and its WebSocket, the unix socket listener, and loopback-only apps.
 set -eu
 
 PACKAGE=${1:-}
-PORT=17777
 APPS=/var/lib/reverse-bin/apps
+SOCK=/run/reverse-bin/http.sock
 
 [ "$(id -u)" -eq 0 ] || { echo "error: run as root" >&2; exit 1; }
 [ -f "$PACKAGE" ] || { echo "error: pass the built reverse-bin .deb" >&2; exit 1; }
@@ -65,7 +65,6 @@ dpkg --configure -a
 cat > /etc/default/reverse-bin <<EOF
 DOMAIN_SUFFIX=example.test
 REVERSE_BIN_CADDYFILE=/etc/reverse-bin/Caddyfile.http-only
-REVERSE_BIN_HTTP_PORT=$PORT
 REVERSE_BIN_IDLE_TIMEOUT_MS=300000
 REVERSE_BIN_HEALTH_TIMEOUT_MS=15000
 EOF
@@ -87,10 +86,11 @@ chown -R reverse-bin:reverse-bin "$APPS/logs"
 
 systemctl restart reverse-bin.service
 
-# GET / with Host: $1; curl retries while Caddy and the app start.
+# GET / with Host: $1 over the listener socket; curl retries while Caddy and
+# the app start.
 request() {
     curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
-        --header "Host: $1" "http://127.0.0.1:$PORT${2:-/}"
+        --unix-socket "$SOCK" --header "Host: $1" "http://localhost${2:-/}"
 }
 expect() {
     body=$(request "$1" "${3:-}")
@@ -102,11 +102,24 @@ expect deno.example.test deno-ok
 expect explicit.example.test explicit-ok
 expect logs.example.test ok /health
 
+# The listener is a socket any local user can connect to, not a TCP port an
+# app could share, and app sandboxes cannot replace it.
+[ "$(stat -c %a "$SOCK")" = 666 ] || { echo "error: $SOCK mode $(stat -c %a "$SOCK"), want 666" >&2; exit 1; }
+caddy=$(systemctl show -p MainPID --value reverse-bin.service)
+! ss -Hltnp | grep -q "pid=$caddy," || { echo "error: Caddy listens on TCP" >&2; exit 1; }
+denied=$(runuser -u reverse-bin -- env PATH=/usr/lib/reverse-bin:/usr/bin:/bin /usr/lib/reverse-bin/reverse-bin-detector \
+    --as-app "$APPS/deno" -- sh -c 'rm "$0" 2>&1; :' "$SOCK")
+echo "$denied" | grep -q 'Permission denied' && [ -S "$SOCK" ] || { echo "error: an app could remove $SOCK: $denied" >&2; exit 1; }
+# The proxy on the socket is trusted: the log records the visitor it forwards.
+curl -fsS --unix-socket "$SOCK" -H 'Host: example.test' -H 'X-Forwarded-For: 203.0.113.7' -o /dev/null http://localhost/
+sleep 1
+tail -1 "$APPS/logs/caddy-logs/access.log" | grep -q '"client_ip":"203.0.113.7"' || { echo "error: access log lacks the forwarded client_ip" >&2; exit 1; }
+
 # The dashboard's WebSocket upgrades through both Caddies to GoAccess.
 upgrade=$(curl --silent --include --http1.1 --max-time 5 --user admin:integration-password \
     --header "Host: logs.example.test" --header 'Connection: Upgrade' --header 'Upgrade: websocket' \
     --header 'Sec-WebSocket-Version: 13' --header 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
-    "http://127.0.0.1:$PORT/ws" || true)
+    --unix-socket "$SOCK" "http://localhost/ws" || true)
 echo "$upgrade" | head -1 | grep -q ' 101 ' || { echo "error: logs WebSocket did not upgrade: $upgrade" >&2; exit 1; }
 
 # Caddy and every app it started listen on loopback only.

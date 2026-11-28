@@ -24,9 +24,10 @@ Installing a downloaded `.deb` subscribes the host to the same signed repository
 | Setting | Meaning |
 |---|---|
 | `DOMAIN_SUFFIX` | Apps are served at `APP.DOMAIN_SUFFIX` |
-| `REVERSE_BIN_CADDYFILE` | `/etc/reverse-bin/Caddyfile.acme`: public HTTPS, on-demand certificates for existing app directories. `/etc/reverse-bin/Caddyfile.http-only`: plain HTTP on `127.0.0.1`, behind Cloudflare Tunnel or another TLS-terminating proxy |
+| `REVERSE_BIN_CADDYFILE` | `/etc/reverse-bin/Caddyfile.acme`: public HTTPS, on-demand certificates for existing app directories. `/etc/reverse-bin/Caddyfile.http-only`: plain HTTP on the unix socket `/run/reverse-bin/http.sock`, behind Cloudflare Tunnel or another TLS-terminating proxy |
 | `OPS_EMAIL` | ACME account contact (ACME mode) |
-| `REVERSE_BIN_HTTP_PORT` | Listen port in HTTP-only mode, default 7777 |
+
+HTTP-only mode: point the TLS-terminating proxy at `unix:/run/reverse-bin/http.sock`. Cloudflare Tunnel: set the public hostname's service to `unix:/run/reverse-bin/http.sock` (in the dashboard for a token-based tunnel, under `ingress` in `config.yml` otherwise); the site is down from the package upgrade until the tunnel points there.
 
 Both Caddyfiles import `/etc/reverse-bin/apps.caddy`, which maps hosts to app directories. Apps stop `REVERSE_BIN_IDLE_TIMEOUT_MS` (default 300000) after their last request and get `REVERSE_BIN_HEALTH_TIMEOUT_MS` (default 15000) to start; both can be set in the defaults file.
 
