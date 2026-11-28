@@ -11,7 +11,7 @@ Goal: protect the host from apps and apps from each other, with single-digit mil
 - [x] HTTP-only mode binds `127.0.0.1` only; ACME mode issues certificates only for existing app directories and requires Host to match SNI (`strict_sni_host`).
 - [ ] `NoNewPrivileges=yes`, `PrivateTmp=yes`, `ProtectSystem=strict` with `ReadWritePaths=/var/lib/reverse-bin /run/reverse-bin`.
 - [x] postinst never writes as root where the service user can plant a symlink: `/var/lib/reverse-bin` and `keys/` are root's, everything below them is written as the service user.
-- [x] Every bundled binary and source archive is pinned by sha256.
+- [x] Every bundled binary and source archive is pinned by sha256; the CI job that builds has no secrets, and signing runs in a separate job.
 
 ## Per app (detector)
 
