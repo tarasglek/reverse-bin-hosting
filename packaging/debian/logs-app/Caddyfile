@@ -6,14 +6,22 @@
 http://:{$REVERSE_BIN_PORT} {
 	bind {$REVERSE_BIN_HOST}
 
+	@private not path /health
+	basic_auth @private {
+		admin {$LOGS_BASIC_AUTH_HASH}
+	}
+
 	handle /health {
 		respond "ok" 200
 	}
 
 	handle /ws* {
-		basic_auth {
-			admin {$LOGS_BASIC_AUTH_HASH}
+		# A page on another site must not open it with the browser's credentials.
+		@foreign {
+			header Origin *
+			not header Origin https://{$REVERSE_BIN_PUBLIC_HOST}
 		}
+		respond @foreign 403
 		reverse_proxy {
 			dynamic reverse-bin {
 				# goaccess does not remove its stale socket.
@@ -24,9 +32,6 @@ http://:{$REVERSE_BIN_PORT} {
 	}
 
 	handle {
-		basic_auth {
-			admin {$LOGS_BASIC_AUTH_HASH}
-		}
 		root * data/html
 		file_server
 	}

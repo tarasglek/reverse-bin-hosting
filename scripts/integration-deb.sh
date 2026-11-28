@@ -82,8 +82,9 @@ app explicit .env 'REVERSE_BIN_COMMAND=exec python3 -m http.server --bind "$REVE
 app explicit index.html explicit-ok
 app a_b index.html served-a_b # a directory a label outside [a-z0-9-] would name
 
-"$APPS/logs/setup.sh" integration-password >/dev/null
-chown -R reverse-bin:reverse-bin "$APPS/logs"
+echo integration-password | runuser -u reverse-bin -- "$APPS/logs/setup.sh" >/dev/null
+# A rerun with empty stdin keeps that password (the dashboard checks below use it).
+runuser -u reverse-bin -- "$APPS/logs/setup.sh" </dev/null >/dev/null
 
 systemctl restart reverse-bin.service
 
@@ -132,12 +133,17 @@ for check in deno.example.test:200 example.test:200 www.example.test:200 a_b.exa
 done
 kill "$askpid" "$holder"
 
-# The dashboard's WebSocket upgrades through both Caddies to GoAccess.
-upgrade=$(curl --silent --include --http1.1 --max-time 5 --user admin:integration-password \
-    --header "Host: logs.example.test" --header 'Connection: Upgrade' --header 'Upgrade: websocket' \
-    --header 'Sec-WebSocket-Version: 13' --header 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
-    --unix-socket "$SOCK" "http://localhost/ws" || true)
-echo "$upgrade" | head -1 | grep -q ' 101 ' || { echo "error: logs WebSocket did not upgrade: $upgrade" >&2; exit 1; }
+# The dashboard's WebSocket upgrades through both Caddies to GoAccess, from
+# its own page or a non-browser client, never from another site's page.
+ws() {
+    curl --silent --include --http1.1 --max-time 5 --user admin:integration-password \
+        --header "Host: logs.example.test" --header 'Connection: Upgrade' --header 'Upgrade: websocket' \
+        --header 'Sec-WebSocket-Version: 13' --header 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+        "$@" --unix-socket "$SOCK" "http://localhost/ws" | head -1 || true
+}
+ws | grep -q ' 101 ' || { echo "error: logs WebSocket did not upgrade" >&2; exit 1; }
+ws --header 'Origin: https://logs.example.test' | grep -q ' 101 ' || { echo "error: own Origin refused" >&2; exit 1; }
+ws --header 'Origin: https://evil.test' | grep -q ' 403 ' || { echo "error: foreign Origin allowed" >&2; exit 1; }
 
 # Caddy and every app it started listen on loopback only.
 uid=$(id -u reverse-bin)

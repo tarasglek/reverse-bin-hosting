@@ -1,66 +1,21 @@
 #!/bin/sh
+# Usage: setup.sh [< PASSWORD], as the service user. Sets the dashboard
+# password (user admin): read from stdin, else kept, else generated. It is kept in
+# .logs-dashboard-password, its hash in .env; never on a command line.
 set -eu
-
-APP_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-ENV_FILE="$APP_DIR/.env"
-PASSWORD_FILE="$APP_DIR/.logs-dashboard-password"
-
-if [ "$#" -gt 1 ]; then
-  echo "usage: $0 [dashboard-password]" >&2
-  exit 2
-fi
-CUSTOM_PASSWORD=${1:-}
-
-cd "$APP_DIR"
+cd "$(dirname -- "$0")"
 mkdir -p data/html caddy-logs
 touch caddy-logs/access.log
-if [ ! -s data/html/index.html ] || grep -qx 'GoAccess dashboard initializing\. Reload shortly\.' data/html/index.html; then
-  cat > data/html/index.html <<'HTML'
-<!doctype html>
-<meta charset="utf-8">
-<title>GoAccess dashboard initializing</title>
-<p>GoAccess dashboard initializing. Reload shortly.</p>
-<script>
-(function () {
-  var scheme = location.protocol === 'https:' ? 'wss://' : 'ws://';
-  var ws = new WebSocket(scheme + location.host + '/ws');
-  var reload = function () { setTimeout(function () { location.reload(); }, 1500); };
-  ws.onopen = reload;
-  ws.onerror = reload;
-  setTimeout(reload, 4000);
-}());
-</script>
-HTML
+# Until goaccess writes the dashboard: open /ws, which starts it, and reload.
+[ -s data/html/index.html ] || echo '<meta http-equiv="refresh" content="3"><p>Dashboard starting.</p><script>new WebSocket(location.origin.replace("http", "ws") + "/ws")</script>' > data/html/index.html
+umask 077
+# Empty stdin (cron, </dev/null) keeps the current password.
+if [ ! -t 0 ]; then
+	tr -d '\r\n' > .password.tmp
+	if [ -s .password.tmp ]; then mv .password.tmp .logs-dashboard-password; else rm .password.tmp; fi
 fi
-
-LOGS_WS_PORT=${LOGS_WS_PORT:-443}
-
-if [ -n "$CUSTOM_PASSWORD" ]; then
-  umask 077
-  printf '%s\n' "$CUSTOM_PASSWORD" > "$PASSWORD_FILE"
-elif [ ! -f "$PASSWORD_FILE" ]; then
-  umask 077
-  LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 > "$PASSWORD_FILE"
-  printf '\n' >> "$PASSWORD_FILE"
-fi
-chmod 600 "$PASSWORD_FILE"
-if getent passwd reverse-bin >/dev/null 2>&1 && getent group reverse-bin >/dev/null 2>&1; then
-  chown reverse-bin:reverse-bin "$PASSWORD_FILE" 2>/dev/null || true
-fi
-
-password=$(tr -d '\r\n' < "$PASSWORD_FILE")
-hash=$(reverse-bin-caddy hash-password --plaintext "$password")
-
-tmp=$(mktemp "$ENV_FILE.XXXXXX")
-awk '!/^LOGS_BASIC_AUTH_HASH=/ && !/^LOGS_WS_URL=/ && !/^LOGS_WS_PORT=/' "$ENV_FILE" > "$tmp"
-printf 'LOGS_BASIC_AUTH_HASH=%s\n' "$hash" >> "$tmp"
-printf 'LOGS_WS_PORT=%s\n' "$LOGS_WS_PORT" >> "$tmp"
-cat "$tmp" > "$ENV_FILE"
-rm -f "$tmp"
-
-cat <<EOF
-Logging dashboard credentials ready.
-URL: https://logs.<DOMAIN_SUFFIX>/
-user: admin
-password: cat $PASSWORD_FILE
-EOF
+[ -s .logs-dashboard-password ] || LC_ALL=C tr -dc A-Za-z0-9 < /dev/urandom | head -c 32 > .logs-dashboard-password
+hash=$(reverse-bin-caddy hash-password < .logs-dashboard-password)
+{ grep -v '^LOGS_BASIC_AUTH_HASH=' .env || true; echo "LOGS_BASIC_AUTH_HASH=$hash"; } > .env.tmp
+mv .env.tmp .env
+echo "Dashboard user admin; password in $PWD/.logs-dashboard-password"
