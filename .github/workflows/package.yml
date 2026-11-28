@@ -13,20 +13,16 @@ permissions:
   contents: read
 
 jobs:
-  deb:
+  # Runs upstream build code (goaccess's configure, Go modules): no secrets,
+  # no write access. It hands only the .deb to the release job.
+  build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write # gh release create
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Validate release notes
-        if: startsWith(github.ref, 'refs/tags/')
-        run: make release-notes TAG="$GITHUB_REF_NAME"
-
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable  # xcaddy builds Caddy with the latest Go
           cache: false
@@ -34,9 +30,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential debhelper unzip curl apt-utils jq shellcheck
-          go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
-          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+          sudo apt-get install -y build-essential debhelper unzip curl shellcheck jq
 
       - name: Cache packaged runtimes
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -46,19 +40,11 @@ jobs:
           restore-keys: |
             runtimes-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Check runtimes and Actions are latest
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: make deps-check
-
       - name: Build Caddy and check scripts and Caddyfiles
         run: make tests
 
-      # fetch checks runtime downloads against GitHub's API on a cache miss.
       - name: Build Debian package
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: make deb
+        run: make deb && mkdir dist && mv ../reverse-bin_*_amd64.deb dist/
 
       # Fails on fixable vulnerabilities in the Go binaries we build.
       - name: Check for reachable vulnerabilities
@@ -69,37 +55,73 @@ jobs:
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
-          version=$(dpkg-parsechangelog -S Version)
-          sudo ./scripts/integration-deb.sh "../reverse-bin_${version}_amd64.deb"
+          sudo ./scripts/integration-deb.sh ./dist/reverse-bin_*_amd64.deb
 
-      - name: Collect package artifacts
-        run: |
-          mkdir -p dist
-          version=$(dpkg-parsechangelog -S Version)
-          cp "../reverse-bin_${version}_amd64.deb" dist/
-          ls -lh dist/
-
-      - name: Upload package artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: reverse-bin-debian-packages
-          path: dist/*
+          name: deb
+          path: dist/
           if-no-files-found: error
 
+  # Daily: fails when a runtime or Action has a newer release. Never gates
+  # a push, a pull request or a release.
+  deps:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Check runtimes and Actions are latest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: make deps-check
+
+  # Signs and publishes what build produced; runs nothing built there.
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # gh release create
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deb
+          path: dist
+
+      - name: Validate release notes
+        run: make release-notes TAG="$GITHUB_REF_NAME"
+
+      - name: Install apt-ftparchive, and sops pinned by sha256
+        run: |
+          sudo apt-get update && sudo apt-get install -y apt-utils
+          . packaging/runtime-versions.env
+          curl -fsSLo "$RUNNER_TEMP/sops" "https://github.com/getsops/sops/releases/download/$SOPS_VERSION/sops-$SOPS_VERSION.linux.amd64"
+          echo "$SOPS_SHA256_amd64  $RUNNER_TEMP/sops" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/sops"
+          echo "SOPS=$RUNNER_TEMP/sops" >> "$GITHUB_ENV"
+
       - name: Build signed apt repository
-        if: startsWith(github.ref, 'refs/tags/')
         env:
           SOPS_AGE_KEY: ${{ secrets.APT_SOPS_AGE_KEY }}
         run: make apt-repo
 
-      - name: Upload apt repository for GitHub Pages
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
 
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -111,8 +133,7 @@ jobs:
   # Hosts upgrade to whatever this deployed last. Rerun this job alone if
   # only the deploy failed.
   pages:
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: deb
+    needs: release
     runs-on: ubuntu-latest
     permissions:
       pages: write
