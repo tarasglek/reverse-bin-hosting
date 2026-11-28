@@ -1,7 +1,7 @@
 #!/bin/sh
 # Usage: integration-deb.sh PACKAGE.deb (as root, on a throwaway host)
 # Installs the package and checks one app of each kind, the logs dashboard
-# and its WebSocket, the unix socket listener, and loopback-only apps.
+# and its WebSocket, the unix socket listener, and where the test apps listen.
 set -eu
 
 PACKAGE=${1:-}
@@ -145,7 +145,8 @@ ws | grep -q ' 101 ' || { echo "error: logs WebSocket did not upgrade" >&2; exit
 ws --header 'Origin: https://logs.example.test' | grep -q ' 101 ' || { echo "error: own Origin refused" >&2; exit 1; }
 ws --header 'Origin: https://evil.test' | grep -q ' 403 ' || { echo "error: foreign Origin allowed" >&2; exit 1; }
 
-# Caddy and every app it started listen on loopback only.
+# The test apps listen on loopback. Not enforced: an app may choose a
+# wildcard host (SECURITY-POSTURE).
 uid=$(id -u reverse-bin)
 open=$(ss -Hltne | awk -v u="uid:$uid" '$0 ~ u && $4 !~ /^(127\.0\.0\.1|\[::1\]):/ {print $4}')
 [ -z "$open" ] || { echo "error: non-loopback listeners: $open" >&2; exit 1; }

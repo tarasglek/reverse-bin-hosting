@@ -1,3 +1,12 @@
+reverse-bin (0.4.1-1) unstable; urgency=medium
+
+  * reverse-bin-detector v0.4.1: every app may bind ports the kernel picks
+    (bind to port 0), socket apps too, so dev servers with an ephemeral
+    second port need no REVERSE_BIN_BIND_TCP. The key is for fixed extra
+    ports; 0 in it is still accepted and changes nothing.
+
+ -- Taras Glek <taras@glek.net>  Sat, 28 Nov 2026 18:00:00 +0200
+
 reverse-bin (0.4.0-1) unstable; urgency=medium
 
   * reverse-bin v0.4.0 as a reverse_proxy upstream source, and
