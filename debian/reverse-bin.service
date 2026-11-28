@@ -17,7 +17,12 @@ ExecStartPre=/bin/sh -c 'echo "reverse-bin app skill: /var/lib/reverse-bin/apps/
 ExecStart=/usr/bin/reverse-bin-caddy run --config ${REVERSE_BIN_CADDYFILE} --adapter caddyfile
 Restart=on-failure
 RestartSec=2
-TimeoutStopSec=45s
+# SIGTERM goes to Caddy alone, which stops its apps gracefully; whatever is
+# left once Caddy is gone, after a crash or kill, is SIGKILLed at once
+# instead of waiting out apps that ignore SIGTERM (deno --watch).
+KillMode=mixed
+# Caddy's stop: app SIGTERM, 10s grace, SIGKILL, 1s; plus 4s margin.
+TimeoutStopSec=15s
 
 [Install]
 WantedBy=multi-user.target
