@@ -16,6 +16,9 @@ build:
 	go run github.com/caddyserver/xcaddy/cmd/xcaddy@$(XCADDY_VERSION) build $(CADDY_VERSION) --output $(CADDY_BIN) --with $(if $(PLUGIN_SRC),github.com/tarasglek/caddy-reverse-bin=$(abspath $(PLUGIN_SRC)),$(CADDY_REVERSE_BIN_PLUGIN))
 	$(CADDY_BIN) list-modules | grep -x http.reverse_proxy.upstreams.reverse-bin
 
+CADDY_ENV = DOMAIN_SUFFIX=example.com OPS_EMAIL=a@example.com REVERSE_BIN_PORT=1 REVERSE_BIN_HOST=127.0.0.1 \
+	LOGS_BASIC_AUTH_HASH='$$2a$$14$$aKXDMgh.YAD2GQl1xl9vy.qFY3zqGqqQqfU.DUHW9tfF8q/5ZDaeK'
+
 # Static checks: shell scripts, and the packaged Caddyfiles provisioned by
 # the built Caddy (the access log redirected to a writable path).
 tests: build
@@ -24,10 +27,17 @@ tests: build
 	rm -rf build/config && cp -r packaging/debian build/config
 	sed -i 's|/var/lib/reverse-bin/apps/logs/caddy-logs|$(CURDIR)/build|' build/config/apps.caddy
 	for f in Caddyfile.acme Caddyfile.http-only logs-app/Caddyfile; do \
-		DOMAIN_SUFFIX=example.com OPS_EMAIL=a@example.com REVERSE_BIN_PORT=1 REVERSE_BIN_HOST=127.0.0.1 \
-		LOGS_BASIC_AUTH_HASH='$$2a$$14$$aKXDMgh.YAD2GQl1xl9vy.qFY3zqGqqQqfU.DUHW9tfF8q/5ZDaeK' \
-		$(CADDY_BIN) validate --adapter caddyfile --config build/config/$$f || exit 1; \
+		$(CADDY_ENV) $(CADDY_BIN) validate --adapter caddyfile --config build/config/$$f || exit 1; \
 	done
+	# Again with one sites.d drop-in per mode. In ACME mode the site gets its own
+	# managed certificate, never an on-demand one gated by the ask endpoint.
+	mkdir -p build/config/sites.d
+	printf 'other.example.org {\n\treverse_proxy 127.0.0.1:8123\n}\n' > build/config/sites.d/x.caddy
+	$(CADDY_ENV) $(CADDY_BIN) validate --adapter caddyfile --config build/config/Caddyfile.acme
+	$(CADDY_ENV) $(CADDY_BIN) adapt --adapter caddyfile --config build/config/Caddyfile.acme | jq -e \
+		'[.apps.tls.automation.policies[] | select(.subjects // [] | index("other.example.org"))] | length == 1 and (.[0].on_demand | not)'
+	printf 'http://other.example.org {\n\tbind unix//run/reverse-bin/http.sock|0666\n\treverse_proxy 127.0.0.1:8123\n}\n' > build/config/sites.d/x.caddy
+	$(CADDY_ENV) $(CADDY_BIN) validate --adapter caddyfile --config build/config/Caddyfile.http-only
 
 deb:
 	dpkg-buildpackage -us -uc -b

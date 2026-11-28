@@ -12,6 +12,8 @@
 }
 
 import apps.caddy
+# Admin-owned site blocks; the package ships none.
+import sites.d/*.caddy
 
 http:// {
 	bind unix//run/reverse-bin/http.sock|0666

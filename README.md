@@ -31,6 +31,33 @@ HTTP-only mode: point the TLS-terminating proxy at `unix:/run/reverse-bin/http.s
 
 Both Caddyfiles import `/etc/reverse-bin/apps.caddy`, which maps hosts to app directories. Apps stop `REVERSE_BIN_IDLE_TIMEOUT_MS` (default 300000) after their last request and get `REVERSE_BIN_HEALTH_TIMEOUT_MS` (default 15000) to start; both can be set in the defaults file.
 
+## Other sites
+
+Site blocks for anything that is not an app go in `/etc/reverse-bin/sites.d/*.caddy`, imported by both Caddyfiles. The package ships the directory empty, so files there survive upgrades and never make one prompt. ACME mode (an ordinary certificate for that host, not an on-demand one):
+
+```caddy
+other.example.org {
+	reverse_proxy 127.0.0.1:8123
+}
+```
+
+HTTP-only mode; the `bind` line is required, or Caddy also listens on port 80:
+
+```caddy
+http://other.example.org {
+	bind unix//run/reverse-bin/http.sock|0666
+	reverse_proxy 127.0.0.1:8123
+}
+```
+
+A broken file stops every app, so check before `sudo systemctl restart reverse-bin` (there is no reload: `admin off`):
+
+```sh
+sudo sh -c 'set -a; . /etc/default/reverse-bin; reverse-bin-caddy validate --adapter caddyfile --config "$REVERSE_BIN_CADDYFILE"'
+```
+
+These sites are not in the access log or the dashboard; a `log` in a drop-in must write under `/var/lib/reverse-bin` (`ProtectSystem=strict`).
+
 ## Logs dashboard
 
 Caddy writes JSON access logs to `/var/lib/reverse-bin/apps/logs/caddy-logs/access.log`; the `logs` app renders them with GoAccess at `logs.DOMAIN_SUFFIX`. It stays locked until you set a password (user `admin`; read from stdin, or random; kept in `apps/logs/.logs-dashboard-password`):
