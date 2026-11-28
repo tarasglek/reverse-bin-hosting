@@ -28,7 +28,7 @@ jobs:
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod
+          go-version: stable  # xcaddy builds Caddy with the latest Go
           cache: false
 
       - name: Install build tools
@@ -46,7 +46,7 @@ jobs:
           restore-keys: |
             runtimes-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Check Go, runtimes, and Actions are latest
+      - name: Check runtimes and Actions are latest
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: make deps-check
