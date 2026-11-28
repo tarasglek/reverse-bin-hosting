@@ -1,3 +1,12 @@
+reverse-bin (0.4.2-1) unstable; urgency=medium
+
+  * Site blocks that are not apps go in /etc/reverse-bin/sites.d/*.caddy,
+    imported by both Caddyfiles, instead of edits to a packaged Caddyfile.
+    Hosts that edited a packaged Caddyfile are prompted once more by this
+    release.
+
+ -- Taras Glek <taras@glek.net>  Sat, 28 Nov 2026 20:00:00 +0200
+
 reverse-bin (0.4.1-1) unstable; urgency=medium
 
   * reverse-bin-detector v0.4.1: every app may bind ports the kernel picks
