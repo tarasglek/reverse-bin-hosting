@@ -1,17 +1,19 @@
-# Behind a TLS-terminating proxy such as Cloudflare Tunnel.
+# Behind a TLS-terminating proxy such as Cloudflare Tunnel, which connects to
+# the unix socket: apps share the host's TCP ports and could take a port,
+# not a file in /run/reverse-bin.
 {
 	# Sandboxed apps share the host loopback; never expose the admin API to them.
 	admin off
-	# Trust the local proxy's forwarded headers, so access logs record the
+	# The proxy on the socket sets X-Forwarded-For, so access logs record the
 	# visitor in request.client_ip.
 	servers {
-		trusted_proxies static private_ranges 127.0.0.1/32 ::1
+		trusted_proxies_unix
 	}
 }
 
 import apps.caddy
 
-http://:{$REVERSE_BIN_HTTP_PORT:7777} {
-	bind 127.0.0.1
+http:// {
+	bind unix//run/reverse-bin/http.sock|0666
 	import apps
 }
