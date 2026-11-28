@@ -86,6 +86,11 @@ echo integration-password | runuser -u reverse-bin -- "$APPS/logs/setup.sh" >/de
 # A rerun with empty stdin keeps that password (the dashboard checks below use it).
 runuser -u reverse-bin -- "$APPS/logs/setup.sh" </dev/null >/dev/null
 
+# An admin-owned site block, in the HTTP-only form: bound to the listener
+# socket. Without bind it is not served there, and Caddy opens port 80.
+[ "$(stat -c %U:%G:%a /etc/reverse-bin/sites.d)" = root:root:755 ] || { echo "error: sites.d not root:root 0755" >&2; exit 1; }
+printf 'http://other.example.org {\n\tbind unix/%s|0666\n\trespond "site-ok"\n}\n' "$SOCK" > /etc/reverse-bin/sites.d/other.caddy
+
 systemctl restart reverse-bin.service
 
 # GET / with Host: $1 over the listener socket; curl retries while Caddy and
@@ -103,6 +108,7 @@ expect WWW.Example.Test static-ok
 expect deno.example.test deno-ok
 expect explicit.example.test explicit-ok
 expect logs.example.test ok /health
+expect other.example.org site-ok
 
 # The listener is a socket any local user can connect to, not a TCP port an
 # app could share, and app sandboxes cannot replace it.
