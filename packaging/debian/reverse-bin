@@ -1,17 +1,6 @@
-# Default deployment-specific settings for reverse-bin.
-#
-# Update these values to match your public DNS and ACME contact address,
-# then restart the service:
-#   sudo systemctl restart reverse-bin.service
-
-OPS_EMAIL=admin@example.com
+# See /usr/share/doc/reverse-bin/README.md.gz; then: systemctl restart reverse-bin
 DOMAIN_SUFFIX=example.com
-
-# Select the Caddy config used by the systemd unit.
-# Use Caddyfile.acme for public HTTPS with on-demand ACME certificates.
-# Use Caddyfile.http-only behind a trusted proxy/tunnel such as Cloudflare Tunnel.
 REVERSE_BIN_CADDYFILE=/etc/reverse-bin/Caddyfile.acme
-
-# Shared backend lifecycle defaults used by every packaged reverse-bin block.
+OPS_EMAIL=admin@example.com
 REVERSE_BIN_IDLE_TIMEOUT_MS=300000
 REVERSE_BIN_HEALTH_TIMEOUT_MS=15000

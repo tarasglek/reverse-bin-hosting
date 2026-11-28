@@ -8,7 +8,7 @@ include packaging/runtime-versions.env
 # Fixers rewrite the same files; never run targets in parallel.
 .NOTPARALLEL:
 
-.PHONY: build tests deb deps-check deps-latest vulncheck release-notes apt-repo sync-sops-recipients fetch-runtimes update-runtime-versions clean
+.PHONY: build tests deb deps-check deps-latest vulncheck release-notes apt-repo clean
 
 # PLUGIN_SRC=DIR builds the plugin from a local checkout, as debian/rules does.
 build:
@@ -29,12 +29,13 @@ tests: build
 		$(CADDY_BIN) validate --adapter caddyfile --config build/config/$$f || exit 1; \
 	done
 
-deb: fetch-runtimes
+deb:
 	dpkg-buildpackage -us -uc -b
 
 # deps-latest rewrites files; deps-check fails when it did. Run it locally
 # and commit the result.
-deps-latest: update-runtime-versions
+deps-latest:
+	./scripts/update-runtime-versions.sh
 	$(PINACT) run -u
 
 deps-check: deps-latest
@@ -56,15 +57,6 @@ release-notes:
 apt-repo:
 	rm -rf site
 	./scripts/build-apt-repo.sh site dist/*.deb
-
-sync-sops-recipients:
-	./scripts/sync-sops-recipients.sh
-
-fetch-runtimes:
-	./scripts/fetch-runtimes.sh
-
-update-runtime-versions:
-	./scripts/update-runtime-versions.sh
 
 clean:
 	rm -rf build site debian/.debhelper debian/reverse-bin debian/debhelper-build-stamp debian/files

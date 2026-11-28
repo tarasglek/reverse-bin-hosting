@@ -81,4 +81,4 @@ PLUGIN_SRC=../caddy-reverse-bin DETECTOR_SRC=../reverse-bin-detector make deb
 1. Add a `debian/changelog` entry and `release-notes/vX.Y.Z.md` (at most 100 words); run `make release-notes TAG=vX.Y.Z` and `make deps-check`.
 2. Push tag `vX.Y.Z`. CI builds and tests the package, attaches it to a GitHub release and deploys the signed apt repository to GitHub Pages; hosts upgrade to the last deployed release. If only the `pages` job failed, rerun it alone.
 
-The apt signing key is `packaging/apt/signing-key.sops.json`, encrypted to the maintainers' GitHub SSH keys and a CI age key (secret `APT_SOPS_AGE_KEY`). After a maintainer key changes, run `make sync-sops-recipients` and commit. Removing a key does not revoke it: rotate the signing key, shipping the new public key in a release signed with the old one.
+The apt signing key is `packaging/apt/signing-key.sops.json`, encrypted to the maintainers' GitHub SSH keys and a CI age key (secret `APT_SOPS_AGE_KEY`). After a maintainer key changes, run `scripts/sync-sops-recipients.sh` and commit. Removing a key does not revoke it: rotate the signing key, shipping the new public key in a release signed with the old one.
