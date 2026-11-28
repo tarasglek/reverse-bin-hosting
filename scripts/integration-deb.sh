@@ -80,6 +80,7 @@ app www index.html static-ok
 app deno main.ts 'export default { fetch: () => new Response("deno-ok") };'
 app explicit .env 'REVERSE_BIN_COMMAND=exec python3 -m http.server --bind "$REVERSE_BIN_HOST" "$REVERSE_BIN_PORT"'
 app explicit index.html explicit-ok
+app a_b index.html served-a_b # a directory a label outside [a-z0-9-] would name
 
 "$APPS/logs/setup.sh" integration-password >/dev/null
 chown -R reverse-bin:reverse-bin "$APPS/logs"
@@ -114,6 +115,8 @@ echo "$denied" | grep -q 'Permission denied' && [ -S "$SOCK" ] || { echo "error:
 curl -fsS --unix-socket "$SOCK" -H 'Host: example.test' -H 'X-Forwarded-For: 203.0.113.7' -o /dev/null http://localhost/
 sleep 1
 tail -1 "$APPS/logs/caddy-logs/access.log" | grep -q '"client_ip":"203.0.113.7"' || { echo "error: access log lacks the forwarded client_ip" >&2; exit 1; }
+# A label outside [a-z0-9-] is not served, though its app directory exists.
+! curl -fsS --unix-socket "$SOCK" -H 'Host: a_b.example.test' -o /dev/null http://localhost/ 2>/dev/null || { echo "error: a_b served" >&2; exit 1; }
 
 # The dashboard's WebSocket upgrades through both Caddies to GoAccess.
 upgrade=$(curl --silent --include --http1.1 --max-time 5 --user admin:integration-password \
