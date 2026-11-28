@@ -80,6 +80,7 @@ app www index.html static-ok
 app deno main.ts 'export default { fetch: () => new Response("deno-ok") };'
 app explicit .env 'REVERSE_BIN_COMMAND=exec python3 -m http.server --bind "$REVERSE_BIN_HOST" "$REVERSE_BIN_PORT"'
 app explicit index.html explicit-ok
+app quiet index.html quiet-ok # never requested but for its private path
 app a_b index.html served-a_b # a directory a label outside [a-z0-9-] would name
 
 echo integration-password | runuser -u reverse-bin -- "$APPS/logs/setup.sh" >/dev/null
@@ -110,6 +111,13 @@ expect explicit.example.test explicit-ok
 expect logs.example.test ok /health
 expect other.example.org site-ok
 
+# /.reverse-bin/ is between reverse-bin and the app: the public gets 404 and
+# wakes nothing.
+started=$(journalctl -u reverse-bin.service -o cat | grep -c '"app started"')
+code=$(curl -s -o /dev/null -w '%{http_code}' --unix-socket "$SOCK" -H 'Host: quiet.example.test' http://localhost/.reverse-bin/idle)
+[ "$code" = 404 ] || { echo "error: public /.reverse-bin/idle answered $code, want 404" >&2; exit 1; }
+[ "$(journalctl -u reverse-bin.service -o cat | grep -c '"app started"')" = "$started" ] || { echo "error: public /.reverse-bin/idle started an app" >&2; exit 1; }
+
 # The listener is a socket any local user can connect to, not a TCP port an
 # app could share, and app sandboxes cannot replace it.
 [ "$(stat -c %a "$SOCK")" = 666 ] || { echo "error: $SOCK mode $(stat -c %a "$SOCK"), want 666" >&2; exit 1; }
@@ -120,7 +128,6 @@ denied=$(runuser -u reverse-bin -- env PATH=/usr/lib/reverse-bin:/usr/bin:/bin /
 echo "$denied" | grep -q 'Permission denied' && [ -S "$SOCK" ] || { echo "error: an app could remove $SOCK: $denied" >&2; exit 1; }
 # The proxy on the socket is trusted: the log records the visitor it forwards.
 curl -fsS --unix-socket "$SOCK" -H 'Host: example.test' -H 'X-Forwarded-For: 203.0.113.7' -o /dev/null http://localhost/
-sleep 1
 tail -1 "$APPS/logs/caddy-logs/access.log" | grep -q '"client_ip":"203.0.113.7"' || { echo "error: access log lacks the forwarded client_ip" >&2; exit 1; }
 # A label outside [a-z0-9-] is not served, though its app directory exists.
 ! curl -fsS --unix-socket "$SOCK" -H 'Host: a_b.example.test' -o /dev/null http://localhost/ 2>/dev/null || { echo "error: a_b served" >&2; exit 1; }

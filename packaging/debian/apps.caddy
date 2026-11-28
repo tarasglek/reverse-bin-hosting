@@ -4,6 +4,9 @@
 # demand. NAME is a host label: lower-cased by Caddy, so every spelling of a
 # host names one app directory, and limited to [a-z0-9-] by @sub below.
 (app) {
+	# reverse-bin asks the app itself (busy at idle expiry); the public may
+	# neither read the answer nor wake an app through this path.
+	respond /.reverse-bin/* 404
 	reverse_proxy {
 		dynamic reverse-bin {
 			dynamic_proxy_detector /usr/lib/reverse-bin/reverse-bin-detector --public-host={args[1]} /var/lib/reverse-bin/apps/{args[0]}
