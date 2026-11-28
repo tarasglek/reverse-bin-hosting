@@ -31,6 +31,37 @@ printf '#clear Unattended-Upgrade::Origins-Pattern;\nUnattended-Upgrade::Origins
 apt-config dump Unattended-Upgrade::Origins-Pattern | grep -q 'origin=reverse-bin,label=reverse-bin'
 rm /etc/apt/apt.conf.d/52local-security-only
 
+# postinst runs as root over a tree the service user owns: a symlink planted
+# there must not make it chown, chmod or write elsewhere.
+victim=$(mktemp -d)
+rmdir "$APPS/logs/caddy-logs"
+runuser -u reverse-bin -- ln -s "$victim" "$APPS/logs/caddy-logs"
+apt-get install -y --reinstall "$PACKAGE"
+[ "$(stat -c %U:%a "$victim")" = root:700 ] || { echo "error: postinst followed a planted symlink" >&2; exit 1; }
+[ "$(stat -c %U:%G:%a /var/lib/reverse-bin/keys /var/lib/reverse-bin/keys/age.key)" = "root:reverse-bin:750
+root:reverse-bin:640" ] || { echo "error: keys not root:reverse-bin 0750/0640" >&2; exit 1; }
+# The service user cannot swap keys/ for its own directory.
+! runuser -u reverse-bin -- mv /var/lib/reverse-bin/keys /var/lib/reverse-bin/keys.old 2>/dev/null ||
+    { echo "error: service user renamed keys/" >&2; exit 1; }
+# A FIFO left in keys/ by an older release must not hang postinst.
+mkfifo /var/lib/reverse-bin/keys/age.pub.tmp
+# The skill directory an older release left (root's, its subdirectory the
+# service user's) becomes the symlink into the package.
+rm "$APPS/skills"
+install -d "$APPS/skills"
+install -d -o reverse-bin -g reverse-bin "$APPS/skills/reverse-bin-web-apps"
+runuser -u reverse-bin -- touch "$APPS/skills/reverse-bin-web-apps/SKILL.md"
+timeout 120 apt-get install -y --reinstall "$PACKAGE" || { echo "error: postinst stuck on a planted FIFO" >&2; exit 1; }
+[ "$(readlink "$APPS/skills")" = /usr/share/reverse-bin/skills ] || { echo "error: old skills directory not replaced" >&2; exit 1; }
+mv /var/lib/reverse-bin/keys /var/lib/reverse-bin/keys.real
+ln -s "$victim" /var/lib/reverse-bin/keys
+! apt-get install -y --reinstall "$PACKAGE" || { echo "error: postinst accepted a symlinked keys/" >&2; exit 1; }
+[ "$(stat -c %U:%G:%a "$victim")" = root:root:700 ] || { echo "error: postinst followed keys -> $victim" >&2; exit 1; }
+rm /var/lib/reverse-bin/keys "$APPS/logs/caddy-logs"
+mv /var/lib/reverse-bin/keys.real /var/lib/reverse-bin/keys
+dpkg --configure -a
+[ -d "$APPS/logs/caddy-logs" ] && [ "$(readlink "$APPS/skills")" = /usr/share/reverse-bin/skills ]
+
 cat > /etc/default/reverse-bin <<EOF
 DOMAIN_SUFFIX=example.test
 REVERSE_BIN_CADDYFILE=/etc/reverse-bin/Caddyfile.http-only
