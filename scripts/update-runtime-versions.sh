@@ -26,6 +26,8 @@ uproot_sha() {
 
 caddy=$(latest caddyserver/caddy)
 xcaddy=$(latest caddyserver/xcaddy)
+# Caddy's own pin lags x/net security fixes; the build takes the latest.
+xnet=$(curl -fsSL https://proxy.golang.org/golang.org/x/net/@latest | jq -er .Version)
 plugin=$(newest "${CADDY_REVERSE_BIN_PLUGIN#*@}" "$(latest tarasglek/caddy-reverse-bin)")
 detector=$(newest "$REVERSE_BIN_DETECTOR_VERSION" "$(latest tarasglek/reverse-bin-detector)")
 uv=$(latest astral-sh/uv)
@@ -39,6 +41,7 @@ uproot=$(latest wahyuzero/uproot)
 {
 	echo "CADDY_VERSION=$caddy"
 	echo "XCADDY_VERSION=$xcaddy"
+	echo "CADDY_XNET_VERSION=$xnet"
 	echo "CADDY_REVERSE_BIN_PLUGIN=github.com/tarasglek/caddy-reverse-bin@$plugin"
 	echo "REVERSE_BIN_DETECTOR_VERSION=$detector"
 	echo "UV_VERSION=$uv"
