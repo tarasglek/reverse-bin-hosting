@@ -1,57 +1,71 @@
 ---
 name: reverse-bin-web-apps
-description: Use when writing, deploying or debugging a web app that runs under reverse-bin-hosting (an app directory under /var/lib/reverse-bin/apps, or a mount or symlink of one).
+description: Use when writing, deploying or debugging web apps under reverse-bin-hosting, including mounted or symlinked app directories.
 ---
-
 # Reverse-bin web apps
+Check for mounts and symlinks before editing. Changes in `APP_ROOT/NAME` are live.
+`/var/lib/reverse-bin/apps/NAME` serves `https://NAME.DOMAIN_SUFFIX` by default.
+The first request starts the sandboxed app. It stops after 5 idle minutes.
 
-An app is a directory `APP_ROOT/NAME` (normally `/var/lib/reverse-bin/apps/NAME`), served at `https://NAME.DOMAIN_SUFFIX`. reverse-bin starts it on the first request, in a sandbox, and stops it after 5 minutes without requests. Before treating a directory as ordinary source, check whether it is, or is mounted from, an app directory: edits there are live.
-
-## Kinds
-
-| Kind | Detected by | Runs |
+| First match wins | App | What runs |
 |---|---|---|
-| explicit | `REVERSE_BIN_COMMAND` in `.env` | `sh -c "$REVERSE_BIN_COMMAND"` |
-| deno | `main.ts` | `deno serve --watch` on `$REVERSE_BIN_HOST:$REVERSE_BIN_PORT`: edits restart it |
-| static | `index.html`, or `dist/index.html` (serves only `dist/`) | Caddy's file server |
+| `REVERSE_BIN_COMMAND` | Explicit | `sh -c "$REVERSE_BIN_COMMAND"`, e.g. `./launch.sh` |
+| `main.ts` | Deno | `deno serve --watch --allow-all main.ts` restarts on edits |
+| `index.html` | Static | Caddy serves the whole app directory |
+| `dist/index.html` | Static | Caddy serves only `dist/` |
 
-Defaults that work best: a Deno app with an `export default { fetch }` entry point, Hono for routing, [`@tarasglek/locker`](https://jsr.io/@tarasglek/locker) for auth, secrets in `secrets.enc.json`, its own git repository deployed with `git push`.
+For Deno, use `export default { fetch }`, Hono for routing and [`@tarasglek/locker`](https://jsr.io/@tarasglek/locker) for auth.
+Prefer `dist/index.html` without a root `index.html`.
+Static paths with a segment starting with `.` return 404, except under `/.well-known/`.
+All other files are public. Keep secrets, data and tools outside the served directory.
+Static apps get a managed Unix socket but no network or writable `data/`.
+## Configure the app
+Use `.env` or `secrets.enc.json`, never both. The app gets every key.
+Unknown `REVERSE_BIN_*` keys block startup.
+Deno uses the Unix socket `data/run/reverse-bin.sock`. Set `REVERSE_BIN_HOST` or `REVERSE_BIN_PORT` to switch to TCP.
+Do not set `DENO_SERVE_ADDRESS`. The detector sets it for Deno sockets and rejects overrides.
+Explicit apps listen on `$REVERSE_BIN_HOST:$REVERSE_BIN_PORT` by default.
+For either kind, prefer `SOCKET_PATH=data/app.sock` when supported. Omit both TCP settings.
+Use a relative path inside the app directory, with no braces. The detector creates the parent directory.
 
-## Contract
-
-- Listen on `$REVERSE_BIN_HOST:$REVERSE_BIN_PORT` (given by reverse-bin), or, with `SOCKET_PATH=data/app.sock` set, on that unix socket. Run in the foreground; exit means "stop me"; stop on SIGTERM within 10s, or be killed. `deno serve --watch` ignores SIGTERM, so a deno app always takes those 10s.
-- Ready means a `HEAD /` request gets any HTTP response within 15s. Change it with the keys below; an app that answers 503 while warming up should set `REVERSE_BIN_HEALTH_STATUS=2xx`.
-- The app is served as `https://$REVERSE_BIN_PUBLIC_HOST`. Use that for CSRF origins, OAuth redirects and absolute links, never a hard-coded domain; `${REVERSE_BIN_PUBLIC_HOST%%:*}` where a bare host name is needed.
-- Source is read-only to the running app. `data/` is writable and is `$HOME`; `TMPDIR=data`. Keep databases, caches, toolchains, virtualenvs and sockets there. A tool that ignores `HOME` needs its own variable in `.env`.
-- Static apps get no network and no writable `data/`.
-- Sandbox rules an app may hit: it binds its own port and any port the kernel picks (`bind` to port 0); other fixed ports, such as an inspector's 9229, fail with `EACCES` unless listed in `REVERSE_BIN_BIND_TCP`; from Linux 7.1 it connects only to unix sockets under its own directory; `REVERSE_BIN_HOST` must be loopback or `0.0.0.0`; the variables glibc distrusts (`LD_*`, `GCONV_PATH`, `GETCONF_DIR`, `GLIBC_TUNABLES`, `LOCPATH`, `MALLOC_TRACE`, `NIS_PATH`, `NLSPATH`) are refused in `.env` (set them in the launch command); `TMPDIR`, `TZDIR`, resolver options and malloc tunables are fine. Prefer `SOCKET_PATH` when the server supports it.
-
-## Configuration: `.env` or `secrets.enc.json`
-
-Every key reaches the app. These configure reverse-bin; any other `REVERSE_BIN_*` key fails the start:
-
-| Key | Meaning | Default |
+| Key | Use | Default |
 |---|---|---|
-| `REVERSE_BIN_COMMAND` | Shell command to run, e.g. `./launch.sh` | detected kind |
-| `REVERSE_BIN_HOST`, `REVERSE_BIN_PORT` | Fix the TCP address instead of a free loopback port | — |
-| `SOCKET_PATH` | Relative path of a unix socket to listen on | TCP |
-| `REVERSE_BIN_HEALTH_PATH` | Readiness request path; empty: ready once it accepts a connection | `/` |
-| `REVERSE_BIN_HEALTH_METHOD` | Its method | `HEAD` |
-| `REVERSE_BIN_HEALTH_STATUS` | Required status, `200` or `2xx` | any |
+| `REVERSE_BIN_HOST`, `REVERSE_BIN_PORT` | TCP: loopback or wildcard IP (e.g. `0.0.0.0`) and port | `127.0.0.1`, free port |
+| `REVERSE_BIN_BIND_TCP` | Extra fixed ports or ranges, e.g. `9229,32000-32768` | None |
+| `REVERSE_BIN_HEALTH_METHOD` | Readiness check method | `HEAD` |
+| `REVERSE_BIN_HEALTH_PATH` | Request path; set to empty to check only the connection | `/` |
+| `REVERSE_BIN_HEALTH_STATUS` | Required code (`200`) or class (`2xx`) | Any response |
 | `REVERSE_BIN_PUBLIC_HOST` | Override the public host | `NAME.DOMAIN_SUFFIX` |
-| `REVERSE_BIN_BIND_TCP` | Fixed TCP ports or ranges the app may also bind, e.g. `9229,32000-32768` | — |
 
-Secrets: encrypt the dotenv file to the server key (seeded in `APP_ROOT/.sops.yaml`) plus your own, then delete the plaintext; an app has `.env` or `secrets.enc.json`, never both.
-
+By default, answer `HEAD /` within 15 seconds. Set `REVERSE_BIN_HEALTH_STATUS=2xx` if startup returns 503.
+Use `https://$REVERSE_BIN_PUBLIC_HOST` for CSRF origins, OAuth redirects and absolute links.
+Use `${REVERSE_BIN_PUBLIC_HOST%%:*}` for the host without the port.
+Run in the foreground. Exiting stops the app.
+Exit within 10 seconds of SIGTERM or be killed. `deno serve --watch` ignores SIGTERM and takes all 10 seconds.
+## Sandbox
+Reverse-bin requires Linux 7.3+ (Landlock ABI 11).
+Apps can connect to Unix sockets only in their own directory and the resolver's directory.
+Bind your TCP port or port `0` for a free port. Other ports need `REVERSE_BIN_BIND_TCP` or fail with `EACCES`.
+Source is read-only. For non-static apps, `$HOME` defaults to writable `data/` and `TMPDIR=data`.
+Keep databases, caches, toolchains, virtual environments and sockets there.
+Set tool-specific paths in `.env` for tools that ignore `HOME`.
+The detector rejects these in app config. Set them in the launch command: `LD_*`, `GCONV_PATH`, `GETCONF_DIR`, `GLIBC_TUNABLES`, `LOCPATH`, `MALLOC_TRACE`, `NIS_PATH`, `NLSPATH`.
+The detector accepts `TMPDIR`, `TZDIR`, resolver options and malloc tunables.
+## uproot
+`/usr/lib/reverse-bin/uproot` is on the app's `PATH`.
+Use it like PRoot to run a distro rootfs (such as Alpine with Postgres) without root.
+Keep the rootfs read-only in the app directory. Put writable state and sockets under `data/`.
+The sandbox provides isolation. Fake root does not.
+## Secrets
+Start with a local `.sops.yaml` containing the server key from `APP_ROOT/.sops.yaml`.
+Add your GitHub SSH keys first so you can decrypt `secrets.enc.json`.
 ```sh
-sops --encrypt --input-type dotenv --output-type json --filename-override secrets.enc.json .env > secrets.enc.json && rm .env
-uvx github-to-sops --github-users "$(gh api user --jq .login)" import-keys --inplace-edit .sops.yaml   # add your GitHub SSH keys
+uvx github-to-sops --github-users "$(gh api user --jq .login)" import-keys --inplace-edit .sops.yaml
+# Check that .sops.yaml lists both the server key and your keys before continuing.
+sops encrypt --input-type dotenv --output-type json --filename-override secrets.enc.json .env > secrets.enc.json && rm .env
 ```
-
 ## Nested Caddy
-
-For static files plus routes, an explicit app can run Caddy itself:
-
+For files plus routes, run Caddy as an explicit app:
 ```caddy
 {
 	admin off
@@ -63,29 +77,23 @@ http://:{$REVERSE_BIN_PORT} {
 	file_server
 }
 ```
-
-Use `http://:{$REVERSE_BIN_PORT}` with `bind`, not `http://{$REVERSE_BIN_HOST}:{$REVERSE_BIN_PORT}`: the latter matches only `Host: 127.0.0.1:…`, and the outer proxy forwards the public host, so every request gets an empty 200.
-
+Keep the IP out of the site address: the proxy forwards the public `Host`, so `http://127.0.0.1:…` answers an empty 200.
+With `SOCKET_PATH`, use `http:// {` and `bind unix/{$SOCKET_PATH}`.
 ## Deploy
-
-With a per-app SSH key (the operator adds it):
-
+Use one Git repo per app. Ask the operator to add the app's SSH key.
 ```sh
 ssh -i app.pem reverse-bin@HOST 'git init -q -b main && git config receive.denyCurrentBranch updateInstead'
-git push reverse-bin@HOST:. main     # updates the live checkout; deno --watch reloads
-ssh -i app.pem reverse-bin@HOST 'deno task migrate'   # one command in the app's sandbox
+GIT_SSH_COMMAND='ssh -i app.pem' git push reverse-bin@HOST:. main  # updates the live checkout
+ssh -i app.pem reverse-bin@HOST 'deno task migrate'  # runs in the app sandbox
 ```
-
 ## Debug
-
-Test through the public URL; a failure there is the bug, not a reason to switch to localhost.
-
-1. `curl -i https://NAME.DOMAIN_SUFFIX/`
-2. `sudo journalctl -u reverse-bin --since '5 min ago'` shows starts, readiness failures and app output; `APP_ROOT/logs/caddy-logs/access.log` the requests.
-3. Reproduce in the app's exact sandbox and environment:
-   ```sh
-   sudo -u reverse-bin env PATH=/usr/lib/reverse-bin:/usr/bin:/bin SOPS_AGE_KEY_FILE=/var/lib/reverse-bin/keys/age.key \
-     /usr/lib/reverse-bin/reverse-bin-detector --as-app APP_ROOT/NAME -- deno check main.ts
-   ```
-   `--as-app-dev` makes the source writable. `reverse-bin-detector APP_ROOT/NAME` prints what reverse-bin will run.
-4. WebSockets: `curl -i --http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' https://NAME.DOMAIN_SUFFIX/ws` answers `101`.
+Test the public URL, not localhost: `curl -i https://NAME.DOMAIN_SUFFIX/`.
+Check starts, readiness failures and app output: `sudo journalctl -u reverse-bin --since '5 min ago'`.
+Check requests in `APP_ROOT/logs/caddy-logs/access.log`.
+Never paste the full detector output. The plan contains decrypted secrets in `envs`.
+Show only the target: `reverse-bin-detector APP_ROOT/NAME | jq .reverse_proxy_to`.
+Run a check in the app's sandbox and environment (`--as-app-dev` makes source writable):
+```sh
+sudo -u reverse-bin env PATH=/usr/lib/reverse-bin:/usr/bin:/bin SOPS_AGE_KEY_FILE=/var/lib/reverse-bin/keys/age.key /usr/lib/reverse-bin/reverse-bin-detector --as-app APP_ROOT/NAME -- deno check main.ts
+```
+WebSockets: `curl -i --http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' https://NAME.DOMAIN_SUFFIX/ws` answers `101`.
