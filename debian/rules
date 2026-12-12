@@ -15,7 +15,7 @@ override_dh_auto_build:
 	./scripts/fetch-runtimes.sh
 	# xcaddy runs here; the Caddy it builds is for the target.
 	GOBIN=$(CURDIR)/build/tools go install github.com/caddyserver/xcaddy/cmd/xcaddy@$(XCADDY_VERSION)
-	GOOS=linux GOARCH=$(DEB_HOST_ARCH) build/tools/xcaddy build $(CADDY_VERSION) --output build/reverse-bin-caddy --with $(if $(PLUGIN_SRC),github.com/tarasglek/caddy-reverse-bin=$(abspath $(PLUGIN_SRC)),$(CADDY_REVERSE_BIN_PLUGIN))
+	GOOS=linux GOARCH=$(DEB_HOST_ARCH) build/tools/xcaddy build $(CADDY_VERSION) --output build/reverse-bin-caddy --with $(if $(PLUGIN_SRC),github.com/tarasglek/caddy-reverse-bin=$(abspath $(PLUGIN_SRC)),$(CADDY_REVERSE_BIN_PLUGIN)) --replace golang.org/x/net=golang.org/x/net@$(CADDY_XNET_VERSION)
 
 override_dh_auto_test:
 

@@ -13,7 +13,7 @@ include packaging/runtime-versions.env
 # PLUGIN_SRC=DIR builds the plugin from a local checkout, as debian/rules does.
 build:
 	mkdir -p build
-	go run github.com/caddyserver/xcaddy/cmd/xcaddy@$(XCADDY_VERSION) build $(CADDY_VERSION) --output $(CADDY_BIN) --with $(if $(PLUGIN_SRC),github.com/tarasglek/caddy-reverse-bin=$(abspath $(PLUGIN_SRC)),$(CADDY_REVERSE_BIN_PLUGIN))
+	go run github.com/caddyserver/xcaddy/cmd/xcaddy@$(XCADDY_VERSION) build $(CADDY_VERSION) --output $(CADDY_BIN) --with $(if $(PLUGIN_SRC),github.com/tarasglek/caddy-reverse-bin=$(abspath $(PLUGIN_SRC)),$(CADDY_REVERSE_BIN_PLUGIN)) --replace golang.org/x/net=golang.org/x/net@$(CADDY_XNET_VERSION)
 	$(CADDY_BIN) list-modules | grep -x http.reverse_proxy.upstreams.reverse-bin
 
 CADDY_ENV = DOMAIN_SUFFIX=example.com OPS_EMAIL=a@example.com REVERSE_BIN_PORT=1 REVERSE_BIN_HOST=127.0.0.1 \
