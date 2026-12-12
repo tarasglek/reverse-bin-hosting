@@ -48,7 +48,6 @@ Landlock policy:
 
 - [x] App source is read-only to the running app; only `--as-app-dev` and rb-ssh sessions get it writable.
 - [x] Static apps never serve a path with a segment starting with `.` (`.env`, `.git/`), except `/.well-known/`. Everything else in the served directory is public; `dist/index.html` serves only `dist/`.
-- [x] Deno apps listen on a unix socket in their `data/`, so no app races another for a free port.
 - [ ] uproot ships on every app's `PATH`: unprivileged, inside the same sandbox; its fake root is not isolation.
 - [x] The detector reads `.env`, `secrets.enc.json` and entry points through Go `os.Root`, so a symlink out of the app directory is an error; `SOCKET_PATH` must stay inside it and hold no braces.
 - [x] `/var/lib/reverse-bin/keys` is outside every policy.
