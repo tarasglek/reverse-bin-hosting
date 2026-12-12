@@ -3,6 +3,8 @@
 export DH_VERBOSE=1
 export PATH := /usr/local/go/bin:$(PATH)
 include packaging/runtime-versions.env
+include /usr/share/dpkg/architecture.mk
+export DEB_HOST_ARCH DEB_HOST_GNU_TYPE DEB_BUILD_GNU_TYPE
 
 %:
 	dh $@
@@ -11,7 +13,9 @@ include packaging/runtime-versions.env
 override_dh_auto_build:
 	mkdir -p build
 	./scripts/fetch-runtimes.sh
-	go run github.com/caddyserver/xcaddy/cmd/xcaddy@$(XCADDY_VERSION) build $(CADDY_VERSION) --output build/reverse-bin-caddy --with $(if $(PLUGIN_SRC),github.com/tarasglek/caddy-reverse-bin=$(abspath $(PLUGIN_SRC)),$(CADDY_REVERSE_BIN_PLUGIN))
+	# xcaddy runs here; the Caddy it builds is for the target.
+	GOBIN=$(CURDIR)/build/tools go install github.com/caddyserver/xcaddy/cmd/xcaddy@$(XCADDY_VERSION)
+	GOOS=linux GOARCH=$(DEB_HOST_ARCH) build/tools/xcaddy build $(CADDY_VERSION) --output build/reverse-bin-caddy --with $(if $(PLUGIN_SRC),github.com/tarasglek/caddy-reverse-bin=$(abspath $(PLUGIN_SRC)),$(CADDY_REVERSE_BIN_PLUGIN))
 
 override_dh_auto_test:
 

@@ -1,6 +1,8 @@
 /build/
 /dist/
 /site/
+/.guest/
+/debian/reverse-bin-dbgsym/
 *.deb
 *.buildinfo
 *.changes

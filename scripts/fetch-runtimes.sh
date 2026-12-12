@@ -2,14 +2,20 @@
 # Downloads the runtimes pinned in packaging/runtime-versions.env into build/,
 # each checked against its pinned sha256 every time, cache hit or not.
 # DETECTOR_SRC=DIR builds the detector from a local checkout instead.
+# Targets DEB_HOST_ARCH (dpkg-buildpackage -a cross-builds), else this host.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 . "$ROOT/packaging/runtime-versions.env"
-case $(uname -m) in
+case ${DEB_HOST_ARCH:-$(uname -m)} in
 x86_64 | amd64) A=amd64 G=x86_64 ;;
 aarch64 | arm64) A=arm64 G=aarch64 ;;
-*) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+*) echo "unsupported architecture: ${DEB_HOST_ARCH:-$(uname -m)}" >&2; exit 1 ;;
 esac
+# A cross build: goaccess's configure needs the target triplet.
+host=
+if [ -n "${DEB_HOST_GNU_TYPE:-}" ] && [ "$DEB_HOST_GNU_TYPE" != "${DEB_BUILD_GNU_TYPE:-}" ]; then
+	host=--host=$DEB_HOST_GNU_TYPE
+fi
 CACHE=${RUNTIME_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/reverse-bin-hosting/runtimes}
 B=$ROOT/build
 TMP=$(mktemp -d)
@@ -46,7 +52,7 @@ tar -xzf "$f" -O age/age-keygen > "$B/age-keygen"
 get "$gh/wahyuzero/uproot/releases/download/$UPROOT_VERSION/uproot-linux-$G" "$(pin UPROOT)"
 cp "$f" "$B/uproot"
 if [ -n "${DETECTOR_SRC:-}" ]; then
-	(cd "$DETECTOR_SRC" && CGO_ENABLED=0 go build -ldflags "-X main.version=${REVERSE_BIN_DETECTOR_VERSION#v}" -o "$B/reverse-bin-detector" .)
+	(cd "$DETECTOR_SRC" && CGO_ENABLED=0 GOOS=linux GOARCH=$A go build -ldflags "-X main.version=${REVERSE_BIN_DETECTOR_VERSION#v}" -o "$B/reverse-bin-detector" .)
 else
 	get "$gh/tarasglek/reverse-bin-detector/releases/download/$REVERSE_BIN_DETECTOR_VERSION/reverse-bin-detector_linux_$A" "$(pin REVERSE_BIN_DETECTOR)"
 	cp "$f" "$B/reverse-bin-detector"
@@ -57,8 +63,10 @@ fi
 get "$gh/allinurl/goaccess/archive/refs/tags/$GOACCESS_VERSION.tar.gz" "$GOACCESS_SHA256"
 if [ ! -x "$CACHE/goaccess-$GOACCESS_SHA256-$A" ]; then
 	tar -xzf "$f" -C "$TMP" --strip-components=1
-	(cd "$TMP" && autoreconf -fi && ./configure --prefix=/usr --disable-debug --disable-utf8 \
-		--without-openssl --without-zlib --disable-geoip && make -j"$(nproc)")
+	(cd "$TMP" && autoreconf -fi && ./configure $host --prefix=/usr --disable-debug --disable-utf8 \
+		--without-openssl --without-zlib --disable-geoip &&
+		# A cross build runs bin2c here, so it is built for this host.
+		{ [ -z "$host" ] || make bin2c CC=cc CFLAGS=-O2 LDFLAGS= LIBS=; } && make -j"$(nproc)")
 	cp "$TMP/goaccess" "$CACHE/goaccess-$GOACCESS_SHA256-$A"
 fi
 cp "$CACHE/goaccess-$GOACCESS_SHA256-$A" "$B/goaccess"
