@@ -50,18 +50,52 @@ jobs:
       - name: Check for reachable vulnerabilities
         run: make vulncheck
 
-      - name: Test installed Debian package
-        run: |
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-          sudo ./scripts/integration-deb.sh ./dist/reverse-bin_*_amd64.deb
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deb
           path: dist/
           if-no-files-found: error
+
+  # The package refuses kernels below Landlock ABI 11, the runner's among
+  # them: integration-deb.sh runs in unkernel (Linux 7.3 as wasm, aarch64
+  # user space) on an arm64 package cross-built in Debian 13.
+  guest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+
+      # unkernel needs JSPI (Node >= 24.20).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.24.0"
+
+      - name: Install cross-build tools
+        run: |
+          dpkg --add-architecture arm64
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential crossbuild-essential-arm64 debhelper curl unzip ca-certificates \
+            autoconf automake autopoint gettext pkg-config libncurses-dev:arm64
+
+      - name: Cache packaged runtimes
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/reverse-bin-hosting/runtimes
+          key: runtimes-${{ runner.os }}-arm64-${{ hashFiles('packaging/runtime-versions.env') }}
+          restore-keys: |
+            runtimes-${{ runner.os }}-arm64-
+
+      - name: Test the installed package in unkernel
+        run: make deb-arm64 test-guest
 
   # Daily: fails when a runtime or Action has a newer release. Never gates
   # a push, a pull request or a release.
@@ -86,7 +120,7 @@ jobs:
   # Signs and publishes what build produced; runs nothing built there.
   release:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: build
+    needs: [build, guest]
     runs-on: ubuntu-latest
     permissions:
       contents: write # gh release create

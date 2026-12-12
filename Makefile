@@ -8,7 +8,7 @@ include packaging/runtime-versions.env
 # Fixers rewrite the same files; never run targets in parallel.
 .NOTPARALLEL:
 
-.PHONY: build tests deb deps-check deps-latest vulncheck release-notes apt-repo clean
+.PHONY: build tests deb deb-arm64 test-guest deps-check deps-latest vulncheck release-notes apt-repo clean
 
 # PLUGIN_SRC=DIR builds the plugin from a local checkout, as debian/rules does.
 build:
@@ -42,6 +42,24 @@ tests: build
 deb:
 	dpkg-buildpackage -us -uc -b
 
+# The arm64 package, cross-built (crossbuild-essential-arm64,
+# libncurses-dev:arm64) for test-guest.
+deb-arm64:
+	dpkg-buildpackage -aarm64 -us -uc -b
+
+# Runs integration-deb.sh on the arm64 package in unkernel (Linux 7.3,
+# Landlock ABI 11, as wasm on Node >= 24.20), where the host kernel is older
+# or the host must not be touched, e.g. CI. Build deb-arm64 first.
+UNKERNEL_VERSION = 0.3.0-261211-8c60aa6
+DEB_ARM64 = ../reverse-bin_$(shell dpkg-parsechangelog -S Version)_arm64.deb
+test-guest:
+	rm -rf .guest && mkdir -p .guest/work
+	cp $(DEB_ARM64) .guest/work/pkg.deb
+	cp scripts/integration-deb.sh .guest/work/it.sh
+	cp ci/guest-integration.mjs .guest/
+	cd .guest && npm install --no-save --ignore-scripts --no-audit --no-fund unkernel@$(UNKERNEL_VERSION)
+	timeout 30m node .guest/guest-integration.mjs .guest/work
+
 # deps-latest rewrites files; deps-check fails when it did. Run it locally
 # and commit the result.
 deps-latest:
@@ -69,5 +87,5 @@ apt-repo:
 	./scripts/build-apt-repo.sh site dist/*.deb
 
 clean:
-	rm -rf build site debian/.debhelper debian/reverse-bin debian/debhelper-build-stamp debian/files
+	rm -rf build site .guest debian/.debhelper debian/reverse-bin debian/reverse-bin-dbgsym debian/debhelper-build-stamp debian/files
 	rm -f debian/*.debhelper debian/*.debhelper.log debian/*.substvars
