@@ -1,3 +1,16 @@
+reverse-bin (0.5.0-1) unstable; urgency=medium
+
+  * Requires Linux 7.3+ (Landlock ABI 11): preinst refuses to install or
+    upgrade on an older kernel, so the release in place keeps running.
+  * reverse-bin-detector v0.5.1: static apps never serve dot paths
+    (.env, .git/) except /.well-known/; deno apps listen on a unix socket
+    in data/run/; a failed sops decrypt is reported.
+  * Ships uproot v0.3.4 on every app's PATH. uv 0.13.15, deno v2.9.9,
+    age-keygen v1.4.0, goaccess v1.13.1.
+  * Skill rewritten plainly; its secrets recipe now adds your keys first.
+
+ -- Taras Glek <taras@glek.net>  Sat, 12 Dec 2026 19:30:00 +0200
+
 reverse-bin (0.4.2-1) unstable; urgency=medium
 
   * Site blocks that are not apps go in /etc/reverse-bin/sites.d/*.caddy,
