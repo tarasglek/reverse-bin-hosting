@@ -1,3 +1,11 @@
+reverse-bin (0.5.1-1) unstable; urgency=medium
+
+  * reverse-bin-detector v0.5.2: deno apps listen on TCP again. On a unix
+    socket deno serve gives req.url as http+unix://, which broke apps
+    that build URLs from it or use the lastlogin auth helper.
+
+ -- Taras Glek <taras@glek.net>  Sat, 12 Dec 2026 20:30:00 +0200
+
 reverse-bin (0.5.0-1) unstable; urgency=medium
 
   * Requires Linux 7.3+ (Landlock ABI 11): preinst refuses to install or
