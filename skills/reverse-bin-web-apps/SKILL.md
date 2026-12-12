@@ -22,10 +22,9 @@ Static apps get a managed Unix socket but no network or writable `data/`.
 ## Configure the app
 Use `.env` or `secrets.enc.json`, never both. The app gets every key.
 Unknown `REVERSE_BIN_*` keys block startup.
-Deno uses the Unix socket `data/run/reverse-bin.sock`. Set `REVERSE_BIN_HOST` or `REVERSE_BIN_PORT` to switch to TCP.
-Do not set `DENO_SERVE_ADDRESS`. The detector sets it for Deno sockets and rejects overrides.
-Explicit apps listen on `$REVERSE_BIN_HOST:$REVERSE_BIN_PORT` by default.
-For either kind, prefer `SOCKET_PATH=data/app.sock` when supported. Omit both TCP settings.
+Apps listen on `$REVERSE_BIN_HOST:$REVERSE_BIN_PORT`; Deno gets these automatically.
+Explicit apps may use `SOCKET_PATH=data/app.sock` instead when supported. Omit both TCP settings.
+Deno cannot: on a socket its `req.url` becomes `http+unix://`, which breaks links and auth.
 Use a relative path inside the app directory, with no braces. The detector creates the parent directory.
 
 | Key | Use | Default |

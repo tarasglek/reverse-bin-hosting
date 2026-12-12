@@ -111,8 +111,6 @@ expect explicit.example.test explicit-ok
 expect logs.example.test ok /health
 code=$(curl -s -o /dev/null -w '%{http_code}' --unix-socket "$SOCK" -H 'Host: example.test' http://localhost/.env)
 [ "$code" = 404 ] || { echo "error: static app served /.env with $code, want 404" >&2; exit 1; }
-# The deno app listens on a unix socket in its data/, not on TCP.
-[ -S "$APPS/deno/data/run/reverse-bin.sock" ] || { echo "error: deno app not on data/run/reverse-bin.sock" >&2; exit 1; }
 # uproot runs a guest command inside an app's sandbox (fake root, no privileges).
 out=$(runuser -u reverse-bin -- env PATH=/usr/lib/reverse-bin:/usr/bin:/bin /usr/lib/reverse-bin/reverse-bin-detector \
     --as-app "$APPS/deno" -- sh -c 'mkdir -p data/tmp && UPROOT_TMP_DIR=$PWD/data/tmp uproot -r / -0 -- /bin/sh -c "id -u; echo guest-ok"')
