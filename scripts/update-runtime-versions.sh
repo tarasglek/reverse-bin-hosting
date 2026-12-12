@@ -16,6 +16,13 @@ latest() { api "$1/releases/latest" | jq -er .tag_name; }
 newest() { printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1; }
 # sha URL: sha256 of a download, or nothing if it does not exist (yet)
 sha() { curl -fsSL "$1" -o "$TMP/f" 2>/dev/null && sha256sum "$TMP/f" | cut -d' ' -f1 || true; }
+# uproot_sha ARCH: the download's sha256, only if uproot's SHA256SUMS lists
+# the same; nothing otherwise, which fails the empty-pin check below.
+uproot_sha() {
+	u=https://github.com/wahyuzero/uproot/releases/download/$uproot
+	h=$(sha "$u/uproot-linux-$1")
+	[ -n "$h" ] && curl -fsSL "$u/SHA256SUMS" | grep -qx "$h  uproot-linux-$1" && echo "$h" || true
+}
 
 caddy=$(latest caddyserver/caddy)
 xcaddy=$(latest caddyserver/xcaddy)
@@ -27,6 +34,7 @@ deno=$(latest denoland/deno)
 sops=$(latest getsops/sops)
 age=$(latest FiloSottile/age)
 goaccess=$(api allinurl/goaccess/tags | jq -er '.[0].name')
+uproot=$(latest wahyuzero/uproot)
 
 {
 	echo "CADDY_VERSION=$caddy"
@@ -39,6 +47,7 @@ goaccess=$(api allinurl/goaccess/tags | jq -er '.[0].name')
 	echo "SOPS_VERSION=$sops"
 	echo "AGE_VERSION=$age"
 	echo "GOACCESS_VERSION=$goaccess"
+	echo "UPROOT_VERSION=$uproot"
 	echo "GOACCESS_SHA256=$(sha "https://github.com/allinurl/goaccess/archive/refs/tags/$goaccess.tar.gz")"
 	for arch in amd64:x86_64 arm64:aarch64; do
 		a=${arch%:*} g=${arch#*:}
@@ -48,6 +57,7 @@ goaccess=$(api allinurl/goaccess/tags | jq -er '.[0].name')
 		echo "DENO_SHA256_$a=$(sha "https://github.com/denoland/deno/releases/download/$deno/deno-$g-unknown-linux-gnu.zip")"
 		echo "SOPS_SHA256_$a=$(sha "https://github.com/getsops/sops/releases/download/$sops/sops-$sops.linux.$a")"
 		echo "AGE_SHA256_$a=$(sha "https://github.com/FiloSottile/age/releases/download/$age/age-$age-linux-$a.tar.gz")"
+		echo "UPROOT_SHA256_$a=$(uproot_sha "$g")"
 	done
 } > "$TMP/env"
 # Only our unreleased detector may lack a hash; anything else empty is a

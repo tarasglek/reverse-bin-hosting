@@ -108,6 +108,11 @@ expect WWW.Example.Test static-ok
 expect deno.example.test deno-ok
 expect explicit.example.test explicit-ok
 expect logs.example.test ok /health
+# uproot runs a guest command inside an app's sandbox (fake root, no privileges).
+out=$(runuser -u reverse-bin -- env PATH=/usr/lib/reverse-bin:/usr/bin:/bin /usr/lib/reverse-bin/reverse-bin-detector \
+    --as-app "$APPS/deno" -- sh -c 'mkdir -p data/tmp && UPROOT_TMP_DIR=$PWD/data/tmp uproot -r / -0 -- /bin/sh -c "id -u; echo guest-ok"')
+[ "$out" = "0
+guest-ok" ] || { echo "error: uproot in the app sandbox printed: $out" >&2; exit 1; }
 expect other.example.org site-ok
 
 # The listener is a socket any local user can connect to, not a TCP port an

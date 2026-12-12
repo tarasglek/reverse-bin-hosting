@@ -6,6 +6,7 @@ build/deno usr/lib/reverse-bin/
 build/sops usr/lib/reverse-bin/
 build/age-keygen usr/lib/reverse-bin/
 build/goaccess usr/lib/reverse-bin/
+build/uproot usr/lib/reverse-bin/
 packaging/debian/allow-domain.py usr/lib/reverse-bin/
 packaging/debian/apps.caddy etc/reverse-bin/
 packaging/debian/Caddyfile.acme etc/reverse-bin/
