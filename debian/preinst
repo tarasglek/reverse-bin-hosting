@@ -1,0 +1,20 @@
+#!/bin/sh
+set -e
+
+# reverse-bin-detector refuses to start apps below Landlock ABI 11 (Linux
+# 7.3+). Refuse the install or upgrade instead, before anything is unpacked,
+# so an older kernel keeps the release it runs. Syscall 444 is
+# landlock_create_ruleset on every architecture; flag 1 asks for the ABI.
+case "$1" in
+	install|upgrade)
+		abi=$(perl -e 'my $r = syscall(444, 0, 0, 1); print $r < 0 ? 0 : $r')
+		if [ "$abi" -lt 11 ]; then
+			echo "reverse-bin: kernel $(uname -r) has Landlock ABI $abi; this release needs 11." >&2
+			echo "Boot Linux 7.3 or newer with Landlock enabled (Debian 13: trixie-backports), then retry." >&2
+			echo "Until then: apt-mark hold reverse-bin" >&2
+			exit 1
+		fi
+		;;
+esac
+
+#DEBHELPER#

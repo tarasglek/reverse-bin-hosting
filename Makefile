@@ -23,7 +23,7 @@ CADDY_ENV = DOMAIN_SUFFIX=example.com OPS_EMAIL=a@example.com REVERSE_BIN_PORT=1
 # the built Caddy (the access log redirected to a writable path).
 tests: build
 	# SC1007: CDPATH= cd is intended; SC1090/1091: sourced files are generated or relative.
-	shellcheck -S warning -e SC1007,SC1090,SC1091 scripts/*.sh debian/postinst debian/postrm packaging/debian/logs-app/setup.sh
+	shellcheck -S warning -e SC1007,SC1090,SC1091 scripts/*.sh debian/preinst debian/postinst debian/postrm packaging/debian/logs-app/setup.sh
 	rm -rf build/config && cp -r packaging/debian build/config
 	sed -i 's|/var/lib/reverse-bin/apps/logs/caddy-logs|$(CURDIR)/build|' build/config/apps.caddy
 	for f in Caddyfile.acme Caddyfile.http-only logs-app/Caddyfile; do \
