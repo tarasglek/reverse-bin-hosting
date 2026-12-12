@@ -15,7 +15,7 @@ sudo curl -fsSLo /etc/apt/sources.list.d/reverse-bin.sources "$repo/reverse-bin.
 sudo apt update && sudo apt install reverse-bin
 ```
 
-Installing a downloaded `.deb` subscribes the host to the same signed repository (key fingerprint `31C9 D6D7 981A 9EDD D77A 81B7 B417 3BB2 A80C 12C0`). unattended-upgrades installs new releases and restarts the service, except when a release would prompt about a locally modified conffile. Delete the sources file to stop updates. Requires Linux 6.12+ (Landlock ABI 6).
+Installing a downloaded `.deb` subscribes the host to the same signed repository (key fingerprint `31C9 D6D7 981A 9EDD D77A 81B7 B417 3BB2 A80C 12C0`). unattended-upgrades installs new releases and restarts the service, except when a release would prompt about a locally modified conffile. Delete the sources file to stop updates. Requires Linux 7.3+ (Landlock ABI 11; Debian 13: trixie-backports): the package refuses to install or upgrade on an older kernel, and the release in place keeps running.
 
 ## Configure
 
@@ -98,7 +98,7 @@ make deb-arm64 test-guest   # integration-deb.sh in unkernel (Linux 7.3 as wasm)
 sudo ./scripts/integration-deb.sh ../reverse-bin_*.deb   # or on a throwaway host: installs it
 ```
 
-`packaging/runtime-versions.env` pins Caddy, xcaddy, the plugin, the detector and the bundled runtimes (uv, landrun, deno, sops, age-keygen, goaccess), each download by sha256, checked on every build. `make deps-check` rewrites versions and hashes to the latest releases and fails if that changed a file. A validation build from local checkouts:
+`packaging/runtime-versions.env` pins Caddy, xcaddy, the plugin, the detector and the bundled runtimes (uv, landrun, deno, sops, age-keygen, goaccess, uproot), each download by sha256, checked on every build. `make deps-check` rewrites versions and hashes to the latest releases and fails if that changed a file. A validation build from local checkouts:
 
 ```sh
 PLUGIN_SRC=../caddy-reverse-bin DETECTOR_SRC=../reverse-bin-detector make deb

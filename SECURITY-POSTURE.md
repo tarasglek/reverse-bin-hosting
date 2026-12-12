@@ -29,7 +29,7 @@ unshare --map-current-user --pid --fork --mount-proc --ipc --uts --kill-child --
 - [x] Own PID namespace with a private `/proc`: no view of host or sibling processes; `--kill-child` ends every descendant, including ones that leave the process group.
 - [x] Own IPC and UTS namespaces; `--map-current-user` maps to the service UID, not root.
 - [x] Environment values pass by name: secrets never appear in `/proc/*/cmdline`.
-- [x] The detector refuses to plan below Landlock ABI 6 (Linux 6.12). landrun runs strict: an option the kernel cannot enforce is an error, never a weaker sandbox.
+- [x] The detector refuses to plan below Landlock ABI 11 (Linux 7.3), and the package refuses to install or upgrade there. landrun runs strict: an option the kernel cannot enforce is an error, never a weaker sandbox.
 - [x] `unshare` and `landrun` are absolute paths resolved by the detector, never through the app's `PATH`; glibc's distrusted variables in an app's env (`LD_*`, `GCONV_PATH`, `GETCONF_DIR`, `GLIBC_TUNABLES`, `LOCPATH`, `MALLOC_TRACE`, `NIS_PATH`, `NLSPATH`) are refused (they would act in `unshare`, before the sandbox).
 - [x] `REVERSE_BIN_HOST` must be a loopback or wildcard IP.
 
@@ -44,13 +44,15 @@ Landlock policy:
 | static apps: `/run/reverse-bin/static-apps/app-<hash>/` | read, write (their socket) |
 | network | outgoing unrestricted, except none for static apps |
 | TCP bind | the app's own port, kernel-picked ports (port 0), plus `REVERSE_BIN_BIND_TCP`; none for static apps |
-| pathname unix sockets (ABI 9+) | app directory and the resolver's directory only |
+| pathname unix sockets | app directory and the resolver's directory only |
 
 - [x] App source is read-only to the running app; only `--as-app-dev` and rb-ssh sessions get it writable.
+- [x] Static apps never serve a path with a segment starting with `.` (`.env`, `.git/`), except `/.well-known/`. Everything else in the served directory is public; `dist/index.html` serves only `dist/`.
+- [x] Deno apps listen on a unix socket in their `data/`, so no app races another for a free port.
+- [ ] uproot ships on every app's `PATH`: unprivileged, inside the same sandbox; its fake root is not isolation.
 - [x] The detector reads `.env`, `secrets.enc.json` and entry points through Go `os.Root`, so a symlink out of the app directory is an error; `SOCKET_PATH` must stay inside it and hold no braces.
 - [x] `/var/lib/reverse-bin/keys` is outside every policy.
 - [ ] Landlock does not mediate metadata syscalls (`chmod`, `chown`, `utimensat`, `stat`): an app can loosen the mode of a file it owns outside its allowlist.
-- [ ] Below ABI 9 (Linux 7.1) apps can connect to any pathname unix socket the service user can open, such as the D-Bus system bus; landrun warns about this on stderr.
 - [ ] An app binds its own port on any interface (`REVERSE_BIN_HOST=0.0.0.0`).
 - [ ] Landlock does not govern autobind: an app can always `listen()` on a kernel-picked port, on every interface. The bind rule stops an app choosing a port, nothing more.
 - [ ] The bind rule confines the running app, not its owner: `.env` chooses the ports, and dev sessions (`--as-app`, rb-ssh) are unrestricted. An owner can take another app's fixed port or share the ACME ask port.
