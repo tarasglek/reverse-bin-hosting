@@ -22,6 +22,9 @@ trap failure_logs EXIT INT TERM
 
 apt-get install -y "$PACKAGE"
 
+# The installed fork maps a TCP listen to a working Unix socket, unprivileged.
+runuser -u reverse-bin -- sh "$(dirname -- "$0")/check-resocket-uproot.sh" /usr/lib/reverse-bin/resocket-uproot
+
 # The package subscribes the host to its signed apt repository, and its
 # unattended-upgrades origin survives a local file that clears the list.
 grep -q '^URIs: https://reverse-bin-hosting.coolness.fyi/$' /etc/apt/sources.list.d/reverse-bin.sources

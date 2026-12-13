@@ -56,6 +56,7 @@ test-guest:
 	rm -rf .guest && mkdir -p .guest/work
 	cp $(DEB_ARM64) .guest/work/pkg.deb
 	cp scripts/integration-deb.sh .guest/work/it.sh
+	cp scripts/check-resocket-uproot.sh .guest/work/
 	cp ci/guest-integration.mjs .guest/
 	cd .guest && npm install --no-save --ignore-scripts --no-audit --no-fund unkernel@$(UNKERNEL_VERSION)
 	timeout 30m node .guest/guest-integration.mjs .guest/work

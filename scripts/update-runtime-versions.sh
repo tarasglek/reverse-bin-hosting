@@ -51,6 +51,9 @@ uproot=$(latest wahyuzero/uproot)
 	echo "AGE_VERSION=$age"
 	echo "GOACCESS_VERSION=$goaccess"
 	echo "UPROOT_VERSION=$uproot"
+	# This fork has no release stream. Bump the source commit and hash together by hand.
+	echo "RESOCKET_UPROOT_COMMIT=$RESOCKET_UPROOT_COMMIT"
+	echo "RESOCKET_UPROOT_SHA256=$RESOCKET_UPROOT_SHA256"
 	echo "GOACCESS_SHA256=$(sha "https://github.com/allinurl/goaccess/archive/refs/tags/$goaccess.tar.gz")"
 	for arch in amd64:x86_64 arm64:aarch64; do
 		a=${arch%:*} g=${arch#*:}

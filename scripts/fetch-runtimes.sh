@@ -51,6 +51,19 @@ get "$gh/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-$
 tar -xzf "$f" -O age/age-keygen > "$B/age-keygen"
 get "$gh/wahyuzero/uproot/releases/download/$UPROOT_VERSION/uproot-linux-$G" "$(pin UPROOT)"
 cp "$f" "$B/uproot"
+
+# resocket-uproot: build the pinned fork (same GitHub owner as the plugin).
+owner=${CADDY_REVERSE_BIN_PLUGIN#github.com/}
+get "https://codeload.github.com/${owner%%/*}/uproot/tar.gz/$RESOCKET_UPROOT_COMMIT" "$RESOCKET_UPROOT_SHA256"
+mkdir "$TMP/resocket-uproot"
+tar -xzf "$f" -C "$TMP/resocket-uproot" --strip-components=1
+# arm64 must inline atomics: this freestanding binary has no compiler runtime.
+cc=clang
+[ "$A" != arm64 ] || cc='clang -mno-outline-atomics'
+make -C "$TMP/resocket-uproot" ARCH="$G" CC="$cc" LD=lld
+install -m 0755 "$TMP/resocket-uproot/uproot" "$B/resocket-uproot"
+install -m 0644 "$TMP/resocket-uproot/LICENSE" "$B/resocket-uproot.LICENSE"
+
 if [ -n "${DETECTOR_SRC:-}" ]; then
 	(cd "$DETECTOR_SRC" && CGO_ENABLED=0 GOOS=linux GOARCH=$A go build -ldflags "-X main.version=${REVERSE_BIN_DETECTOR_VERSION#v}" -o "$B/reverse-bin-detector" .)
 else

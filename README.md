@@ -98,7 +98,7 @@ make deb-arm64 test-guest   # integration-deb.sh in unkernel (Linux 7.3 as wasm)
 sudo ./scripts/integration-deb.sh ../reverse-bin_*.deb   # or on a throwaway host: installs it
 ```
 
-`packaging/runtime-versions.env` pins Caddy, xcaddy, the plugin, the detector and the bundled runtimes (uv, landrun, deno, sops, age-keygen, goaccess, uproot), each download by sha256, checked on every build. `make deps-check` rewrites versions and hashes to the latest releases and fails if that changed a file. A validation build from local checkouts:
+`packaging/runtime-versions.env` pins Caddy, xcaddy, the plugin, the detector and the bundled runtimes (uv, landrun, deno, sops, age-keygen, goaccess, uproot, resocket-uproot), each download by sha256, checked on every build. `resocket-uproot` is built with Clang and LLD from a pinned fork commit, updated by hand, and installed next to stock `uproot` in `/usr/lib/reverse-bin`. `make deps-check` rewrites the other versions and hashes to the latest releases and fails if that changed a file. A validation build from local checkouts:
 
 ```sh
 PLUGIN_SRC=../caddy-reverse-bin DETECTOR_SRC=../reverse-bin-detector make deb
