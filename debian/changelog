@@ -1,4 +1,4 @@
-reverse-bin (0.5.2~rc4-1) unstable; urgency=medium
+reverse-bin (0.5.2~rc5-1) unstable; urgency=medium
 
   * /etc/reverse-bin/isolation picks app isolation per host: unshare
     (default), landrun alone for hosts that disable unprivileged user

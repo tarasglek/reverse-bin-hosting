@@ -35,7 +35,7 @@ unshare --map-current-user --pid --fork --mount-proc --ipc --uts --kill-child --
 
 `/etc/reverse-bin/isolation` (one word, not shipped; no file means `unshare`) picks this per host: `unshare`, `landrun` (drops the `unshare` prefix and the `sh`, for hosts that disable unprivileged user namespaces) or `gvx`:
 
-- [x] Under `gvx`: each served app is PID 1 of a gVisor guest (own kernel, PID tree, IPC, network stack) inside the same landrun sandbox; it sees only `/usr`, `/lib*`, `/etc/alternatives`, its app dir (read-only) and `data/`. Static apps and SSH sessions run as under `landrun`. Costs ~0.1 s per start and ~100 MB per running app.
+- [x] Under `gvx`: each served app is PID 1 of a gVisor guest (own kernel, PID tree, IPC, network stack) inside the same landrun sandbox; it sees only `/usr`, `/lib*`, `/etc/alternatives`, its app dir (read-only) and `data/`. Static apps and SSH sessions run as under `landrun`. rungvx also gets its own cache dir (executables it maps; `/run` is noexec) under the service user's `~/.cache/reverse-bin/gvx`. Costs ~0.1 s per start and ~15–70 MB more per running app.
 - [ ] Under `landrun`: apps see each other's (and Caddy's) command lines in `/proc` and share SysV IPC; a descendant that calls `setsid` survives the app's stop. Signals and ptrace to other apps, other apps' `environ` and abstract sockets stay denied by Landlock scoping.
 
 Landlock policy:

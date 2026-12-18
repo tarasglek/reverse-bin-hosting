@@ -38,7 +38,7 @@ try {
     state=$(nsenter -t "$pid" -a timeout 300 systemctl is-system-running --wait || :)
     case $state in running|degraded) ;; *) echo "systemd: $state"; exit 1 ;; esac
   `) && await run(`
-    exec nsenter -t "$(cat /tmp/systemd.pid)" -a sh /work/it.sh /work/pkg.deb
+    exec nsenter -t "$(cat /tmp/systemd.pid)" -a env REVERSE_BIN_TEST_NO_GVX=1 sh /work/it.sh /work/pkg.deb
   `);
   process.exitCode = ok ? 0 : 1;
 } finally {

@@ -181,8 +181,19 @@ rm /etc/reverse-bin/isolation
 systemctl restart reverse-bin.service
 ! kill -0 "$deno" 2>/dev/null || { echo "error: landrun deno app $deno survived the restart" >&2; exit 1; }
 expect deno.example.test deno-ok
-# The bundled gvx sandbox runs.
+# The bundled gvx sandbox runs; under the real unit (noexec /run,
+# ProtectSystem=strict, PrivateTmp) apps serve in it, unless the host
+# cannot run gVisor (unkernel: REVERSE_BIN_TEST_NO_GVX=1).
 /usr/lib/reverse-bin/rungvx version | grep -q '^rungvx v' || { echo "error: rungvx does not run" >&2; exit 1; }
+if [ "${REVERSE_BIN_TEST_NO_GVX:-}" != 1 ]; then
+    echo gvx > /etc/reverse-bin/isolation
+    systemctl restart reverse-bin.service
+    expect deno.example.test deno-ok
+    expect explicit.example.test explicit-ok
+    pgrep -u reverse-bin -x rungvx >/dev/null || { echo "error: isolation gvx runs no rungvx" >&2; exit 1; }
+    rm /etc/reverse-bin/isolation
+    systemctl restart reverse-bin.service
+fi
 
 /usr/bin/reverse-bin-caddy list-modules | grep -qx http.reverse_proxy.upstreams.reverse-bin
 systemctl is-active --quiet reverse-bin.service
