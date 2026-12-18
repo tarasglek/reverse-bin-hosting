@@ -33,8 +33,9 @@ unshare --map-current-user --pid --fork --mount-proc --ipc --uts --kill-child --
 - [x] `unshare` and `landrun` are absolute paths resolved by the detector, never through the app's `PATH`; glibc's distrusted variables in an app's env (`LD_*`, `GCONV_PATH`, `GETCONF_DIR`, `GLIBC_TUNABLES`, `LOCPATH`, `MALLOC_TRACE`, `NIS_PATH`, `NLSPATH`) are refused (they would act in `unshare`, before the sandbox).
 - [x] `REVERSE_BIN_HOST` must be a loopback or wildcard IP.
 
-`/etc/reverse-bin/isolation` (one word, not shipped; no file means `unshare`) picks this per host. `landrun` drops the `unshare` prefix and the `sh`, for hosts that disable unprivileged user namespaces:
+`/etc/reverse-bin/isolation` (one word, not shipped; no file means `unshare`) picks this per host: `unshare`, `landrun` (drops the `unshare` prefix and the `sh`, for hosts that disable unprivileged user namespaces) or `gvx`:
 
+- [x] Under `gvx`: each served app is PID 1 of a gVisor guest (own kernel, PID tree, IPC, network stack) inside the same landrun sandbox; it sees only `/usr`, `/lib*`, `/etc/alternatives`, its app dir (read-only) and `data/`. Static apps and SSH sessions run as under `landrun`. Costs ~0.1 s per start and ~100 MB per running app.
 - [ ] Under `landrun`: apps see each other's (and Caddy's) command lines in `/proc` and share SysV IPC; a descendant that calls `setsid` survives the app's stop. Signals and ptrace to other apps, other apps' `environ` and abstract sockets stay denied by Landlock scoping.
 
 Landlock policy:
@@ -53,7 +54,7 @@ Landlock policy:
 - [x] App source is read-only to the running app; only `--as-app-dev` and rb-ssh sessions get it writable.
 - [x] Static apps never serve a path with a segment starting with `.` (`.env`, `.git/`), except `/.well-known/`. Everything else in the served directory is public; `dist/index.html` serves only `dist/`.
 - [ ] uproot ships on every app's `PATH`: unprivileged, inside the same sandbox; its fake root is not isolation.
-- [ ] rungvx (gVisor) ships on every app's `PATH` too, unused by the detector so far: whatever an app runs under it stays inside the app's sandbox.
+- [ ] rungvx (gVisor) ships on every app's `PATH` too: whatever an app runs under it stays inside the app's sandbox.
 - [x] The detector reads `.env`, `secrets.enc.json` and entry points through Go `os.Root`, so a symlink out of the app directory is an error; `SOCKET_PATH` must stay inside it and hold no braces.
 - [x] `/var/lib/reverse-bin/keys` is outside every policy.
 - [ ] Landlock does not mediate metadata syscalls (`chmod`, `chown`, `utimensat`, `stat`): an app can loosen the mode of a file it owns outside its allowlist.
