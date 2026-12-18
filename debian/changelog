@@ -1,3 +1,12 @@
+reverse-bin (0.5.3-1) unstable; urgency=medium
+
+  * rungvx from our fork v0.41.10052026121400-rb.2: signalfd4 on an
+    existing signalfd returns the fd, and /proc/self/maps names the VDSO
+    [vdso], as on Linux. dinit and uProot (Postgres) now run under
+    isolation gvx.
+
+ -- Taras Glek <taras@glek.net>  Fri, 18 Dec 2026 18:40:00 +0200
+
 reverse-bin (0.5.2-1) unstable; urgency=medium
 
   * /etc/reverse-bin/isolation picks app isolation per host: unshare
