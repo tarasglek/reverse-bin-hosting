@@ -9,6 +9,7 @@ build/goaccess usr/lib/reverse-bin/
 build/uproot usr/lib/reverse-bin/
 build/resocket-uproot usr/lib/reverse-bin/
 build/resocket-uproot.LICENSE usr/share/doc/reverse-bin/
+build/rungvx usr/lib/reverse-bin/
 packaging/debian/allow-domain.py usr/lib/reverse-bin/
 packaging/debian/apps.caddy etc/reverse-bin/
 packaging/debian/Caddyfile.acme etc/reverse-bin/

@@ -3,6 +3,8 @@
 export DH_VERBOSE=1
 export PATH := /usr/local/go/bin:$(PATH)
 include packaging/runtime-versions.env
+# The pinned Go builds Caddy and the detector, not whatever is installed.
+export GOTOOLCHAIN
 include /usr/share/dpkg/architecture.mk
 export DEB_HOST_ARCH DEB_HOST_GNU_TYPE DEB_BUILD_GNU_TYPE
 

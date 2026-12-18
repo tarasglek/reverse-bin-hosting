@@ -64,6 +64,8 @@ make -C "$TMP/resocket-uproot" ARCH="$G" CC="$cc" LD=lld
 install -m 0755 "$TMP/resocket-uproot/uproot" "$B/resocket-uproot"
 install -m 0644 "$TMP/resocket-uproot/LICENSE" "$B/resocket-uproot.LICENSE"
 
+get "$gh/gfire-sigs/gvx/releases/download/$GVX_VERSION/rungvx-$GVX_VERSION-linux-$A.tar.gz" "$(pin GVX)"
+tar -xzf "$f" -O "rungvx-$GVX_VERSION-linux-$A/rungvx" > "$B/rungvx"
 if [ -n "${DETECTOR_SRC:-}" ]; then
 	(cd "$DETECTOR_SRC" && CGO_ENABLED=0 GOOS=linux GOARCH=$A go build -ldflags "-X main.version=${REVERSE_BIN_DETECTOR_VERSION#v}" -o "$B/reverse-bin-detector" .)
 else
@@ -83,4 +85,4 @@ if [ ! -x "$CACHE/goaccess-$GOACCESS_SHA256-$A" ]; then
 	cp "$TMP/goaccess" "$CACHE/goaccess-$GOACCESS_SHA256-$A"
 fi
 cp "$CACHE/goaccess-$GOACCESS_SHA256-$A" "$B/goaccess"
-chmod 0755 "$B"/uv "$B"/landrun "$B"/deno "$B"/sops "$B"/age-keygen "$B"/reverse-bin-detector "$B"/goaccess "$B"/uproot
+chmod 0755 "$B"/uv "$B"/landrun "$B"/deno "$B"/sops "$B"/age-keygen "$B"/reverse-bin-detector "$B"/goaccess "$B"/uproot "$B"/rungvx

@@ -16,14 +16,15 @@ latest() { api "$1/releases/latest" | jq -er .tag_name; }
 newest() { printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1; }
 # sha URL: sha256 of a download, or nothing if it does not exist (yet)
 sha() { curl -fsSL "$1" -o "$TMP/f" 2>/dev/null && sha256sum "$TMP/f" | cut -d' ' -f1 || true; }
-# uproot_sha ARCH: the download's sha256, only if uproot's SHA256SUMS lists
-# the same; nothing otherwise, which fails the empty-pin check below.
-uproot_sha() {
-	u=https://github.com/wahyuzero/uproot/releases/download/$uproot
-	h=$(sha "$u/uproot-linux-$1")
-	[ -n "$h" ] && curl -fsSL "$u/SHA256SUMS" | grep -qx "$h  uproot-linux-$1" && echo "$h" || true
+# sums_sha URL: the download's sha256, only if the SHA256SUMS beside it
+# lists the same; nothing otherwise, which fails the empty-pin check below.
+sums_sha() {
+	h=$(sha "$1")
+	[ -n "$h" ] && curl -fsSL "${1%/*}/SHA256SUMS" | grep -qx "$h  ${1##*/}" && echo "$h" || true
 }
 
+# The Go that builds Caddy and the detector: its stdlib is in both.
+go=$(curl -fsSL 'https://go.dev/dl/?mode=json' | jq -er '.[0].version')
 caddy=$(latest caddyserver/caddy)
 xcaddy=$(latest caddyserver/xcaddy)
 # Caddy's own pin lags x/net security fixes; the build takes the latest.
@@ -37,8 +38,10 @@ sops=$(latest getsops/sops)
 age=$(latest FiloSottile/age)
 goaccess=$(api allinurl/goaccess/tags | jq -er '.[0].name')
 uproot=$(latest wahyuzero/uproot)
+gvx=$(latest gfire-sigs/gvx)
 
 {
+	echo "GOTOOLCHAIN=$go"
 	echo "CADDY_VERSION=$caddy"
 	echo "XCADDY_VERSION=$xcaddy"
 	echo "CADDY_XNET_VERSION=$xnet"
@@ -54,6 +57,7 @@ uproot=$(latest wahyuzero/uproot)
 	# This fork has no release stream. Bump the source commit and hash together by hand.
 	echo "RESOCKET_UPROOT_COMMIT=$RESOCKET_UPROOT_COMMIT"
 	echo "RESOCKET_UPROOT_SHA256=$RESOCKET_UPROOT_SHA256"
+	echo "GVX_VERSION=$gvx"
 	echo "GOACCESS_SHA256=$(sha "https://github.com/allinurl/goaccess/archive/refs/tags/$goaccess.tar.gz")"
 	for arch in amd64:x86_64 arm64:aarch64; do
 		a=${arch%:*} g=${arch#*:}
@@ -63,7 +67,8 @@ uproot=$(latest wahyuzero/uproot)
 		echo "DENO_SHA256_$a=$(sha "https://github.com/denoland/deno/releases/download/$deno/deno-$g-unknown-linux-gnu.zip")"
 		echo "SOPS_SHA256_$a=$(sha "https://github.com/getsops/sops/releases/download/$sops/sops-$sops.linux.$a")"
 		echo "AGE_SHA256_$a=$(sha "https://github.com/FiloSottile/age/releases/download/$age/age-$age-linux-$a.tar.gz")"
-		echo "UPROOT_SHA256_$a=$(uproot_sha "$g")"
+		echo "UPROOT_SHA256_$a=$(sums_sha "https://github.com/wahyuzero/uproot/releases/download/$uproot/uproot-linux-$g")"
+		echo "GVX_SHA256_$a=$(sums_sha "https://github.com/gfire-sigs/gvx/releases/download/$gvx/rungvx-$gvx-linux-$a.tar.gz")"
 	done
 } > "$TMP/env"
 # Only our unreleased detector may lack a hash; anything else empty is a

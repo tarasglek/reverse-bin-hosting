@@ -1,3 +1,13 @@
+reverse-bin (0.5.2~rc1-1) unstable; urgency=medium
+
+  * /etc/reverse-bin/isolation picks app isolation per host: unshare
+    (default) or landrun alone, for hosts that disable unprivileged user
+    namespaces (reverse-bin-detector v0.5.3).
+  * Ships rungvx (gVisor) v0.41.10052026121400; not used yet. uv 0.14.0;
+    Caddy and the detector built with Go go1.27.5 (pinned).
+
+ -- Taras Glek <taras@glek.net>  Fri, 18 Dec 2026 14:40:00 +0200
+
 reverse-bin (0.5.1-1) unstable; urgency=medium
 
   * reverse-bin-detector v0.5.2: deno apps listen on TCP again. On a unix

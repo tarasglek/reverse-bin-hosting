@@ -14,6 +14,7 @@ SOCK=/run/reverse-bin/http.sock
 failure_logs() {
     status=$?
     if [ "$status" -ne 0 ]; then
+        rm -f /etc/reverse-bin/isolation
         journalctl -u reverse-bin.service --no-pager -n 200 >&2 || true
     fi
     exit "$status"
@@ -167,6 +168,21 @@ ws --header 'Origin: https://evil.test' | grep -q ' 403 ' || { echo "error: fore
 uid=$(id -u reverse-bin)
 open=$(ss -Hltne | awk -v u="uid:$uid" '$0 ~ u && $4 !~ /^(127\.0\.0\.1|\[::1\]):/ {print $4}')
 [ -z "$open" ] || { echo "error: non-loopback listeners: $open" >&2; exit 1; }
+
+# Isolation landrun, for hosts without unprivileged user namespaces: apps
+# start under landrun alone and serve, after the restart stops the old ones.
+echo landrun > /etc/reverse-bin/isolation
+systemctl restart reverse-bin.service
+expect deno.example.test deno-ok
+expect explicit.example.test explicit-ok
+! pgrep -u reverse-bin -x unshare >/dev/null || { echo "error: isolation landrun still runs unshare" >&2; exit 1; }
+deno=$(pgrep -n -u reverse-bin -x deno)
+rm /etc/reverse-bin/isolation
+systemctl restart reverse-bin.service
+! kill -0 "$deno" 2>/dev/null || { echo "error: landrun deno app $deno survived the restart" >&2; exit 1; }
+expect deno.example.test deno-ok
+# The bundled gvx sandbox runs.
+/usr/lib/reverse-bin/rungvx version | grep -q '^rungvx v' || { echo "error: rungvx does not run" >&2; exit 1; }
 
 /usr/bin/reverse-bin-caddy list-modules | grep -qx http.reverse_proxy.upstreams.reverse-bin
 systemctl is-active --quiet reverse-bin.service
