@@ -64,7 +64,8 @@ make -C "$TMP/resocket-uproot" ARCH="$G" CC="$cc" LD=lld
 install -m 0755 "$TMP/resocket-uproot/uproot" "$B/resocket-uproot"
 install -m 0644 "$TMP/resocket-uproot/LICENSE" "$B/resocket-uproot.LICENSE"
 
-get "$gh/gfire-sigs/gvx/releases/download/$GVX_VERSION/rungvx-$GVX_VERSION-linux-$A.tar.gz" "$(pin GVX)"
+# Our fork: rungvx run passes SIGTERM to the guest (gfire-sigs/gvx kills it).
+get "$gh/tarasglek/gvx/releases/download/$GVX_VERSION/rungvx-$GVX_VERSION-linux-$A.tar.gz" "$(pin GVX)"
 tar -xzf "$f" -O "rungvx-$GVX_VERSION-linux-$A/rungvx" > "$B/rungvx"
 if [ -n "${DETECTOR_SRC:-}" ]; then
 	(cd "$DETECTOR_SRC" && CGO_ENABLED=0 GOOS=linux GOARCH=$A go build -ldflags "-X main.version=${REVERSE_BIN_DETECTOR_VERSION#v}" -o "$B/reverse-bin-detector" .)

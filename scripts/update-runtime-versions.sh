@@ -38,7 +38,7 @@ sops=$(latest getsops/sops)
 age=$(latest FiloSottile/age)
 goaccess=$(api allinurl/goaccess/tags | jq -er '.[0].name')
 uproot=$(latest wahyuzero/uproot)
-gvx=$(latest gfire-sigs/gvx)
+gvx=$(latest tarasglek/gvx) # our fork: run passes SIGTERM to the guest
 
 {
 	echo "GOTOOLCHAIN=$go"
@@ -68,7 +68,7 @@ gvx=$(latest gfire-sigs/gvx)
 		echo "SOPS_SHA256_$a=$(sha "https://github.com/getsops/sops/releases/download/$sops/sops-$sops.linux.$a")"
 		echo "AGE_SHA256_$a=$(sha "https://github.com/FiloSottile/age/releases/download/$age/age-$age-linux-$a.tar.gz")"
 		echo "UPROOT_SHA256_$a=$(sums_sha "https://github.com/wahyuzero/uproot/releases/download/$uproot/uproot-linux-$g")"
-		echo "GVX_SHA256_$a=$(sums_sha "https://github.com/gfire-sigs/gvx/releases/download/$gvx/rungvx-$gvx-linux-$a.tar.gz")"
+		echo "GVX_SHA256_$a=$(sums_sha "https://github.com/tarasglek/gvx/releases/download/$gvx/rungvx-$gvx-linux-$a.tar.gz")"
 	done
 } > "$TMP/env"
 # Only our unreleased detector may lack a hash; anything else empty is a
