@@ -1,3 +1,12 @@
+reverse-bin (0.5.4-1) unstable; urgency=medium
+
+  * rungvx from our fork v0.41.10052026121400-rb.3: host files mapped
+    directly no longer fault (SIGSEGV/EFAULT) when a new host mapping
+    merges with the next one. A second exec of a binary that a running
+    guest process maps crashed in about one boot in six.
+
+ -- Taras Glek <taras@glek.net>  Sun, 20 Dec 2026 23:30:00 +0200
+
 reverse-bin (0.5.3-1) unstable; urgency=medium
 
   * rungvx from our fork v0.41.10052026121400-rb.2: signalfd4 on an
